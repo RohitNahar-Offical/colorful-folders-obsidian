@@ -1,25 +1,28 @@
-# Version 4.2.0 - The "Privacy & Stealth" Update
-## 🛡️ 4.2.0 - Premium Visual Security
-This update introduces a robust, password-protected stealth system for your Obsidian vault.
+# Version 4.1.0 - The "Premium Organization & Stealth" Release
+## 💎 4.1.0 - High-End Management & Privacy
+This major release introduces the high-end Hover Message system and a robust, password-protected Stealth system.
 
-### 🕵️ 1. Stealth Engine
-- **Visual Privacy**: Hide any file or folder from the sidebar with a single click.
+### 🕵️ 1. New: Stealth & Privacy Engine
+- **Visual Privacy**: Hide any file or folder from the sidebar with a single click via the context menu.
 - **Ghost Mode**: Toggle semi-transparent viewing of hidden items with a sleek blur effect.
-- **Password Protection**: Secure your privacy settings with a custom, high-security Password Modal featuring shake animations for invalid attempts.
+- **Password Protection**: Secure your privacy settings with a custom Password Modal featuring shake animations for invalid attempts.
+- **Management Dashboard**: A new "Privacy & stealth" card in settings to manage all hidden items and recovery options.
+- **Rapid Access**: Use the sidebar ribbon icon or the **Ctrl+Shift+Q** shortcut (e.g.) to toggle stealth mode instantly.
 
-### ⌨️ 2. Rapid Access
-- **Ribbon Toggle**: Instant Stealth/Ghost mode toggle via the sidebar ribbon icon.
-- **Hotkeys**: Default recommended shortcut **Ctrl+Shift+Q** (customizable) for rapid privacy control.
-- **Command Palette**: Full integration with Obsidian's command palette.
+### ➕ 2. New: Premium Divider Hovers
+- **Markdown Support**: Dividers now support rich Markdown descriptions in a premium, glassmorphic floating popover.
+- **Smart Editor**: Includes a dedicated modal with real-time preview and **Smart Suggester** for internal links (`[[`) and tags (`#`).
+- **Contextual Organization**: Use dividers not just as lines, but as "section intros" for your project folders.
 
-### ⚙️ 3. Privacy Management
-- **Centralized Dashboard**: Manage all hidden items from a dedicated "Privacy & Stealth" card in settings.
-- **Unhide Table**: Quickly restore visibility to multiple items at once.
-- **Forgot Password**: Built-in recovery hint for secure manual resets.
+### 🎨 3. Enhanced Divider Customization
+- **Icon Positioning**: Added granular control for divider icon placement (Left, Right, or Both).
+- **Improved Alignment**: Refined vertical and horizontal centering for pixel-perfect layouts.
+
+### 🔗 4. Notebook Navigator Restoration
+- **Full Compatibility**: Completely re-engineered the **Notebook Navigator** integration.
+- **Scoped Styling**: Specialized DOM selectors ensure NN items match the native Obsidian aesthetic.
 
 ---
-
-## 💎 4.1.0 - The "Premium Organization" Release
 This major release introduces the high-end Hover Message system and fully restores integration with external explorer plugins.
 
 ### ➕ 1. New: Premium Divider Hovers
