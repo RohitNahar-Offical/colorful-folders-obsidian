@@ -1,35 +1,79 @@
 # Updates for Colorful Folders
 
-## 🚀 5.0.6 - Outline & Sidebar Tag Pane Sync
+## 🚀 5.0.7 - Custom Palette Text & Icon Pairing, Auto Contrast, and Heatmap Age Limits
 
-This update brings **Outline Pane and Sidebar Tag Pane color synchronization**, introduces the **Flyweight CSS Pattern** for ultra-efficient stylesheet generation.
+This update introduces a new **Auto contrast** section that lets your themes automatically pick readable text and icon colors, a redesigned **Custom colors** palette table with live previews and drag-to-reorder, and **editable heatmap age limits** so you control exactly how long a note stays a certain color. It also adds new row layout controls for Notebook Navigator and publishes extra information for theme makers.
+
+> *Note: This update was implemented by **Retron** ([@retronified](https://github.com/retronified) on GitHub). Thank you, Retron, for your excellent work on this release!*
+
+---
+
+### 🎨 1. Auto Contrast — Readable Text & Icons, Automatically
+
+* **Automatic Readability**: When turned on, the plugin shifts folder colors so the text and icons always stand out against the background — no more squinting at low-contrast combinations.
+* **Four Easy Controls**: A master switch lets you turn auto contrast on or off. Three sliders fine-tune it: how far colors shift, whether colors that run out of room snap to pure white or black, and how close to white or black a color has to be before snapping.
+* **Per-Color Auto Toggle**: Each color in your palette has its own Auto checkbox. Turn it off for a specific color to pin its text and icon exactly where you want them.
+* **Theme-Friendly**: The plugin now tells your active theme what contrast state it is in, so your theme can apply its own styling rules instead of the plugin guessing.
+
+### 🖌️ 2. Custom Colors — A Smarter, More Flexible Palette Table
+
+* **Live Color Previews**: See the exact text and icon color the plugin will use for each palette color, updated in real time as you adjust things.
+* **Drag to Reorder**: Reorder your custom palette colors by dragging them up or down.
+* **Delete Any Color**: Remove a color from your custom palette with a single click.
+* **Per-Color Auto Checkbox**: Each row has its own Auto toggle, so you can mix automatic and hand-picked colors in the same palette.
+* **Cleaner Layout**: The palette table and its description now live together in one neatly framed group, spaced nicely from the rest of your settings.
+
+### 🌡️ 3. Heatmap Age Limits — You Control the Clock
+
+* **Editable Age Bands**: In Heatmap mode, folders change color based on how recently their contents were edited. You can now type in your own five age limits (in days) instead of using the defaults.s
+* **Applies to Every Palette**: Your custom age limits work across all palettes, not just the built-in ones.
+* **Palette Age Column**: The palette table now shows an Age column that reflects the color generation mode you have selected, so everything stays in sync.
+
+### 🧩 4. Notebook Navigator Row Layout Controls
+
+* **Accent Border Width**: Adjust the colored left border on Notebook Navigator rows, or turn it off entirely.
+* **Row Spacing**: Change the gap between rows in the Notebook Navigator list for a more compact or more spacious look.
+* **Text Weight**: Make folder names in Notebook Navigator appear bolder or lighter to match your taste.
+* **Border Radius**: Notebook Navigator rows now follow your chosen corner radius setting.
+
+### 🔧 5. Behind the Scenes Improvements
+
+* **Subfolder Opacity Published**: Themes can now read the subfolder opacity setting, so they can judge text contrast against what is actually painted on nested folder rows.
+* **Per-Row Background Alpha**: Each colored row now reports how transparent its background is, giving themes an even better picture of what is on screen.
+* **Hand-Picked Color Detection**: When you manually choose a text or icon color for a folder, the plugin now tells themes to stand back and let your choice win, instead of fighting it.
+* **All Languages Updated**: Every setting label and description has been translated into all supported languages.
+---
+
+## 🚀 5.0.6 - Colored Tags & Outline Sync, Silky-Smooth Scrolling & Instant Note Opening
+
+This update brings **full color matching to your Tags sidebar and Outline table of contents**, lets you **color headings inside your notes**, eliminates **scrolling lag in the file list**, and makes **notes open instantly without delays**.
 
 ---
 
 ### 🏷️ 1. Colored Tags in the Sidebar
 * **Tags Match Your Folders**: Tags in your sidebar Tag Pane now automatically match your folder colors or custom tag rules!
-* **Glow & Badges**: Selected tags light up with a soft glow, and count badges adopt matching colored background pills.
-* **Consistent Everywhere**: Your tag colors stay in sync across the sidebar, Live Preview, and Reading View.
+* **Glow & Badges**: Selected tags now light up with a soft glow, and the note count badges next to each tag get a matching colored background.
+* **Consistent Everywhere**: Your tag colors now stay in sync across the sidebar, Live Preview, and Reading View.
+* **Instant Loading**: Folder colors are applied right away without any extra scanning or slowdowns.
+
+---
 
 ### 📑 2. Outline (Table of Contents) & Heading Colors
-* **Vibrant Outline View**: Your document outline table of contents now displays headings in beautiful colors from your active palette.
-* **Colored Headings in Notes**: You can now colorize headings (H1 to H6) inside your notes to match your vault's color scheme.
+* **Vibrant Outline View**: Your document outline (Table of Contents) now displays headings in beautiful colors from your active palette.
+* **Colored Headings in Notes**: You can now colorize headings (H1 to H6) inside your notes so your content matches your vault's look and feel.
+* **Lightweight & Battery-Friendly**: Built to use almost no extra memory or battery, keeping Obsidian quick and responsive.
 
 ---
 
-## 🛠️ 5.0.5 - Animated Icon Scroll Recovery, Instant Cold-Start & Notebook Navigator Isolation
-
-This update fixes **animated icons freezing after scrolling**, guarantees **instant icon loading on vault startup and reloads**, cleanly isolates **Notebook Navigator integration** to prevent startup lag, and adds **CodeQL security hardening**.
-
----
-
-### 🎬 1. Live Animated Icon Scroll Recovery & Instant Startup
-* **Continuous Scroll Playback**: Animated icons no longer freeze when scrolling through large file trees. An `IntersectionObserver` automatically restarts SMIL animation timelines cleanly from frame 0 when icons scroll back into view.
-* **Instant Cold-Start Appearance**: Fixed animated icons failing to appear upon Obsidian startup or plugin reloads due to premature cache evaluation.
-* **Custom Color Inheritance**: Custom icon colors are now cleanly passed to live animated SVGs via CSS custom properties (`--cf-animated-icon-color`).
-
-### ⚡ 2. Notebook Navigator Isolation & Cold-Start Optimization
-* **Clean Selector Isolation**: Decoupled Notebook Navigator integration styles and excluded virtual containers from divider observers to eliminate cold-start loading clashes.
-* **Security Hardened**: Fully sanitized SVG DOM parsing and escaped CSS attribute selectors to resolve all CodeQL security alerts.
+### ⚡ 3. Silky-Smooth Scrolling & Instant Note Opening
+* **Lag-Free File List**: Fixed scrolling lag and stutter in the file explorer—scrolling through large vaults is now buttery smooth.
+* **Instant Note Opening**: Notes now open instantly when clicked, with zero hesitation or freeze.
+* **Clean Staircase Alignment**: Nested subfolders stay neat, beautifully aligned, and easy to read.
 
 ---
+
+### ✨ Summary of Features Added
+* **Tag Pane Sync**: Enable in *Settings → Features → Tag Color Sync*.
+* **Outline Sync**: Enable in *Settings → Features → Outline & Heading Sync*.
+* **Heading Sync**: Color H1–H6 in your notes via *Settings → Features → Color in-note headings*.
+* **Performance Boost**: Vault scrolling and note switching are faster and smoother than ever!
