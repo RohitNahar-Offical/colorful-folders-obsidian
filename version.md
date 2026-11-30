@@ -1,16 +1,20 @@
 # Updates for Colorful Folders
 
-## 🚀 5.1.0 — New Icon Packs & Baseline Expansion
+## 🚀 5.1.1 — Faster Icon Picker, Smoother Scrolling & Active Icon Fixes
 
-* **⚡ Baseline Icon Packs Out of the Box:** Automatically provisions **Simple Icons** (3,700+ brand & technology logos) and **Tabler Icons** (6,700+ modern UI icons) on fresh installations and updates, pre-configured with the prioritized hierarchy: `Custom > Simple Icons > Lucide > Tabler`.
-* **✨ New Animated & Featured Icon Packs:** Install exciting new icon packs directly from **Settings > Icon Settings > Featured icon packs**:
-  * **Line icons (Animated):** 1,200+ smooth animated line SVGs (`line-md`).
-  * **Meteocons (Animated):** 440+ dynamic weather & atmospheric animated icons.
-  * **Generative UI (Animated):** 1,160+ fluid UI animation icons.
-  * **useAnimations (Animated):** 300+ animated micro-interaction icons.
-  * **Simple Icons & Tabler Icons:** Thousands of high-res brand logos and comprehensive UI vectors.
-* **🏆 Dynamic Icon Pack Priority Hierarchy:** Easily drag-and-drop your installed icon packs to set their priority so your preferred icon sets take precedence during auto-matching and category rules.
+* **⚡ Faster Settings & Icon Picker:**
+  * Opening the icon picker and browsing thousands of icons is now much faster and smoother, with icons neatly spaced across the full width of the grid.
+  * Searching for icons feels snappier, and off-screen animated icons pause automatically to save battery and CPU.
+  * Settings tabs now load only when you open them, so the settings window opens faster.
+* **🎨 Faster Folder & File Styling:**
+  * Large vaults now generate much smaller styles behind the scenes, making folder expansion and file-tree updates noticeably quicker.
+* **✨ Active File Icon Fixes:**
+  * Fixed an issue where files with only an **Active Icon** (shown when a file is currently open) did not display their icon.
+  * Fixed default and active icons overlapping in both the built-in File Explorer and **Notebook Navigator**.
+* **📦 Built-in & Featured Icon Packs:**
+  * Comes with **Simple Icons** and **Tabler Icons** ready to use out of the box.
+  * Install animated packs (**Line icons**, **Meteocons**, **Generative UI**, **useAnimations**) from **Settings > Icon Settings > Featured icon packs**, and drag-and-drop packs to set your preferred priority order.
 
 ---
 
-## Full Changelog: https://github.com/RohitNahar-Offical/colorful-folders-obsidian/compare/5.0.9...5.1.0
+## Full Changelog: https://github.com/RohitNahar-Offical/colorful-folders-obsidian/compare/5.1.0...5.1.1

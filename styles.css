@@ -649,9 +649,9 @@ body .colorful-folders-config .cf-icon-item .cf-btn-remove {
     height: var(--cf-icon-grid-height, 0px);
 }
 
-.cf-icon-grid-offscreen svg,
-.cf-icon-grid-offscreen svg * {
-    animation-play-state: paused !important;
+body .cf-icon-grid .cf-icon-grid-offscreen svg,
+body .cf-icon-grid .cf-icon-grid-offscreen svg * {
+    animation-play-state: paused;
 }
 
 /* Modern Color Picker (VCP) */

@@ -223,11 +223,10 @@ export class VirtualizedIconGrid<T> {
             }
         }
 
-        const fragment = this.container.ownerDocument.createDocumentFragment();
         for (let index = windowGeometry.startIndex; index < windowGeometry.endIndex; index++) {
             if (this.renderedCells.has(index)) continue;
 
-            const cell = this.container.ownerDocument.createElement('div');
+            const cell = this.viewportEl.createDiv();
             const row = Math.floor(index / this.columns);
             const column = index % this.columns;
             cell.setCssStyles({
@@ -242,10 +241,8 @@ export class VirtualizedIconGrid<T> {
 
             this.renderItem(this.items[index], cell);
             this.renderedCells.set(index, cell);
-            fragment.appendChild(cell);
             this.observeCell(cell);
         }
-        this.viewportEl.appendChild(fragment);
     }
 
     private observeCell(cell: HTMLElement): void {
