@@ -456,7 +456,7 @@ export class StyleGenerator {
                     `, [
                         `body .nav-files-container .nav-file-title[data-path="${safePath}"] > .tree-item-icon:not(.collapse-indicator):not(.collapse-icon)`,
                         `body .nav-files-container .tree-item-self[data-path="${safePath}"] > .tree-item-icon:not(.collapse-indicator):not(.collapse-icon)`
-                    ], `hideNativeTreeIcon_${safePath}`);
+                    ], 'hideNativeTreeIcon');
                 }
 
                 const fileIconSels = fileTextSels.map(s => s + '::before');
