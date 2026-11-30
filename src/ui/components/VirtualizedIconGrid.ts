@@ -76,6 +76,7 @@ export class VirtualizedIconGrid<T> {
 
     private items: T[] = [];
     private columns = 1;
+    private lastStepX = 0;
     private frame: number | null = null;
     private emptyEl: HTMLElement | null = null;
     private destroyed = false;
@@ -182,11 +183,12 @@ export class VirtualizedIconGrid<T> {
     private render(): void {
         if (this.destroyed) return;
 
+        const contentWidth = this.getContentWidth();
         const windowGeometry = calculateVirtualGridWindow(
             this.items.length,
             this.container.scrollTop,
             this.container.clientHeight,
-            this.getContentWidth(),
+            contentWidth,
             this.itemSize,
             this.gap,
             this.overscanRows
@@ -194,6 +196,12 @@ export class VirtualizedIconGrid<T> {
 
         const columnsChanged = windowGeometry.columns !== this.columns;
         this.columns = windowGeometry.columns;
+        const stepX = this.columns > 1 && contentWidth > this.columns * this.itemSize
+            ? (contentWidth - this.itemSize) / (this.columns - 1)
+            : (this.itemSize + this.gap);
+        const stepXChanged = stepX !== this.lastStepX;
+        this.lastStepX = stepX;
+
         const height = `${windowGeometry.totalHeight}px`;
         if (this.viewportHeightCss !== height) {
             this.viewportHeightCss = height;
@@ -206,6 +214,12 @@ export class VirtualizedIconGrid<T> {
         for (const [index, cell] of this.renderedCells) {
             if (index < windowGeometry.startIndex || index >= windowGeometry.endIndex) {
                 this.removeCell(index, cell);
+            } else if (stepXChanged && !columnsChanged) {
+                const row = Math.floor(index / this.columns);
+                const column = index % this.columns;
+                cell.setCssStyles({
+                    transform: `translate(${Math.round(column * stepX)}px, ${row * (this.itemSize + this.gap)}px)`
+                });
             }
         }
 
@@ -223,7 +237,7 @@ export class VirtualizedIconGrid<T> {
                 width: `${this.itemSize}px`,
                 height: `${this.itemSize}px`,
                 boxSizing: 'border-box',
-                transform: `translate(${column * (this.itemSize + this.gap)}px, ${row * (this.itemSize + this.gap)}px)`
+                transform: `translate(${Math.round(column * stepX)}px, ${row * (this.itemSize + this.gap)}px)`
             });
 
             this.renderItem(this.items[index], cell);

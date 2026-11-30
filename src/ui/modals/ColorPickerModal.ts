@@ -1062,7 +1062,7 @@ modifiedFields: Set<string>;
                 }
                 this.modifiedFields.add(targetIconField);
                 if (this._updatePreview) this._updatePreview();
-                renderIcons(searchInput.value, filterSelect.value);
+                renderIcons(searchInput.value, filterSelect.value, false);
             };
         };
 
@@ -1079,7 +1079,7 @@ modifiedFields: Set<string>;
         });
         this.virtualGrid = virtualGrid;
 
-        const renderIcons = (search: string, packFilter: string = "all") => {
+        const renderIcons = (search: string, packFilter: string = "all", resetScroll: boolean = true) => {
             recentWrap.empty();
             if (!search && packFilter === "all" && this.plugin.settings.recentlyUsedIcons && this.plugin.settings.recentlyUsedIcons.length > 0) {
                 const validRecent = this.plugin.settings.recentlyUsedIcons.filter(id => isValidIconId(id));
@@ -1126,7 +1126,7 @@ modifiedFields: Set<string>;
                 const s = search.toLowerCase();
                 filtered = filtered.filter(id => lowerNames.get(id)?.includes(s));
             }
-            virtualGrid.setItems(filtered, "No icons found");
+            virtualGrid.setItems(filtered, "No icons found", resetScroll);
         };
         renderIcons("", "all");
 
