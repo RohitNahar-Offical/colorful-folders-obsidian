@@ -251,7 +251,7 @@ export class StyleGenerator {
         // Process Files
         for (const child of copyFiles) {
                 const fileStyle = this.getStyle(child.path);
-                const hasCustomStyle = !!(fileStyle && (fileStyle.hex || fileStyle.iconId || fileStyle.iconColor || fileStyle.textColor || fileStyle.textGradient || fileStyle.isBold || fileStyle.isItalic));
+                const hasCustomStyle = !!(fileStyle && (fileStyle.hex || fileStyle.iconId || fileStyle.activeIconId || fileStyle.iconColor || fileStyle.textColor || fileStyle.textGradient || fileStyle.isBold || fileStyle.isItalic));
                 const hasInherited = !!(inheritedStyle && inheritedStyle.applyToFiles);
                 const isColorTextActive = this.settings.colorText !== 'none' && this.settings.colorText !== false;
                 const needsProcessing = hasCustomStyle || hasInherited || autoColorFiles || autoIcons || isColorTextActive || (passedColor !== null) || (this.settings.notebookNavigatorSupport && this.settings.notebookNavigatorFileBackground) || !!this.settings.globalBackgroundColor;
@@ -531,14 +531,39 @@ export class StyleGenerator {
                 const activeFileIcon = (fileStyle?.activeIconId && this.isValidIconStr(fileStyle.activeIconId)) ? fileStyle.activeIconId : null;
                 if (activeFileIcon) {
                     const isActiveAnimated = !!this.plugin.animatedIconService?.isAnimatedIcon(activeFileIcon);
+                    const activeFileRowSels = [
+                        `body .nav-files-container .nav-file-title.is-active[data-path="${safePath}"]:not(.nn-file)`,
+                        `body .nav-files-container .tree-item-self.is-active[data-path="${safePath}"]:not(.nav-folder-title):not(.nn-file):not(.nn-navitem)`
+                    ];
+                    const activeFileSels = [
+                        `${activeFileRowSels[0]} .nav-file-title-content::before`,
+                        `${activeFileRowSels[1]} .tree-item-inner::before`
+                    ];
+
+                    // A file's active icon must not replace its default animated icon
+                    // while the file is inactive, regardless of the other icon's type.
+                    grouper.add(`
+                        display: none !important;
+                    `, activeFileRowSels.map(s => `${s} .cf-live-animated-icon:not(.cf-animated-active-file)`), 'activeFileIcon_hideDefaultLive');
+
                     if (isActiveAnimated) {
-                        this.plugin.animatedIconService?.registerActiveAnimatedTarget(child.path, activeFileIcon, 'both');
+                        this.plugin.animatedIconService?.registerActiveAnimatedTarget(child.path, activeFileIcon, 'active');
+                        grouper.add(`
+                            display: none !important;
+                        `, [
+                            `body .nav-files-container .nav-file-title[data-path="${safePath}"]:not(.is-active):not(.nn-file) .cf-live-animated-icon.cf-animated-active-file`,
+                            `body .nav-files-container .tree-item-self[data-path="${safePath}"]:not(.is-active):not(.nav-folder-title):not(.nn-file):not(.nn-navitem) .cf-live-animated-icon.cf-animated-active-file`
+                        ], 'activeFileIcon_hideInactiveLive');
+                        grouper.add(`
+                            display: none !important;
+                            content: none !important;
+                            -webkit-mask-image: none !important;
+                            mask-image: none !important;
+                            width: 0 !important;
+                            height: 0 !important;
+                        `, activeFileSels, 'activeFileIcon_animatedSuppress');
                     } else {
                         const isActiveCustomEmoji = this.plugin.iconManager.isEmojiIcon(activeFileIcon);
-                        const activeFileSels = [
-                            `body .nav-files-container .nav-file-title.is-active[data-path="${safePath}"]:not(.nn-file) .nav-file-title-content::before`,
-                            `body .nav-files-container .tree-item-self.is-active[data-path="${safePath}"]:not(.nav-folder-title):not(.nn-file):not(.nn-navitem) .tree-item-inner::before`
-                        ];
                         if (isActiveCustomEmoji) {
                             grouper.add(`
                                 content: "${activeFileIcon} " !important;
