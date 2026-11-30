@@ -72,6 +72,8 @@ export function generateGlobalBaseCss(settings: ColorfulFoldersSettings): string
             overflow: hidden !important;
             text-overflow: ellipsis !important;
             white-space: nowrap !important;
+            line-height: 1.45 !important;
+            min-height: var(--cf-animated-icon-size, 1.45em) !important;
             min-width: 0 !important;
             flex-grow: 1 !important;
         }
@@ -198,10 +200,12 @@ export function generateGlobalBaseCss(settings: ColorfulFoldersSettings): string
             display: inline-flex !important;
             align-items: center !important;
             justify-content: center !important;
+            align-self: center !important;
             flex-shrink: 0 !important;
             width: var(--cf-animated-icon-size, ${defaultAnimIconSize}) !important;
             height: var(--cf-animated-icon-size, ${defaultAnimIconSize}) !important;
-            margin-right: 4px !important;
+            margin-left: 0 !important;
+            margin-right: 7px !important;
             vertical-align: middle !important;
             overflow: visible !important;
             color: var(--cf-animated-icon-color, var(--cf-icon-color, inherit)) !important;
@@ -217,6 +221,7 @@ export function generateGlobalBaseCss(settings: ColorfulFoldersSettings): string
         .notebook-navigator .cf-animated-icon {
             width: 100% !important;
             height: 100% !important;
+            margin-left: 0 !important;
             margin-right: 0 !important;
         }
 

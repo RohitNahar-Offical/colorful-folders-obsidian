@@ -59,6 +59,9 @@ When supporting dual-action visual states on interactive containers (e.g., a sta
 **RULE 1.16: Optical Scale Factor for Embedded SVG ViewBoxes.**
 Static icons rendered via CSS `-webkit-mask-image` occupy 100% edge-to-edge bounding geometry within `1em`. By contrast, standalone animated icon packs (such as `line-md`) embed internal padding and margins within their native `24x24` viewBoxes. Always apply an optical scaling multiplier (`calc(1.3em * iconScale * wideScale * 1.15)`) to live animated icon elements across both static CSS declarations (`BaseCssGenerator.ts`) and dynamic component dimensions (`StyleGenerator.ts`) to ensure optical visual parity with static mask icons. *(Incident #51)*
 
+**RULE 1.17: Preserve Text Container Height & Calibrate Sibling Margins for Animated Icons.**
+When hiding `::before` inside `.nav-folder-title-content` / `.nav-file-title-content` / `.tree-item-inner` (which use `overflow: hidden !important`), always enforce explicit `line-height: 1.45 !important` and `min-height: var(--cf-animated-icon-size, 1.45em) !important` on the text container so character descenders (`g`, `j`, `p`, `q`, `y`) are never clipped. Keep sibling `.cf-live-animated-icon` aligned with `align-self: center !important`, `margin-left: 0 !important`, and `margin-right: 7px !important` (reset to `0/0` inside `.notebook-navigator`) to account for the `1.15x` optical viewBox padding. *(Incident #59)*
+
 ---
 
 ## 2. Main Thread Performance (Scroll, Drag, & Startup Lag)
@@ -104,6 +107,9 @@ Document-wide or high-frequency event listeners (such as window clicks, `file-op
 
 **RULE 2.14: $O(1)$ Prefix Checks for Pack Classification.**
 When classifying icons during vault traversals or cold starts, never perform heavy I/O or regex parsing unconditionally. Always use fast $O(1)$ prefix string checks (e.g. `iconId.startsWith('line-md-') || iconId.startsWith('linemd-')`) to identify known animated or specialized packs instantly, completely bypassing raw SVG fetching and regular expression parsing. *(Incident #53)*
+
+**RULE 2.15: Parallel Disk I/O, Monotonic Cache Versions & Cooperative Yielding.**
+Read local pack JSON files concurrently with `Promise.all`, fast-path trusted Iconify SVG strings instead of running synchronous `DOMParser` across 10k+ icons, and track dictionary mutations with monotonic integer counters (`_customIconsVersion`) for $O(1)$ dirty checks rather than `Object.keys().length`. In `StyleGenerator.traverse()`, yield cooperatively (`setTimeout(resolve, 0)`) when traversal exceeds 12ms, and never re-invoke `initStaircaseStyleStripper()` on `file-open` when `MutationObserver` is already active. *(Incident #57, #58)*
 
 ---
 
@@ -159,8 +165,8 @@ A UI preview must use the identical utility functions, gradient stop counts, fon
 **RULE 5.3: Normalize User Inputs & Auto-Initialize.**
 Validate and expand all user inputs (e.g., converting `#f00` to `#ff0000`). When enabling a compound feature (like a gradient), auto-initialize all required fields. *(Incident #12, #23)*
 
-**RULE 5.4: Always Mirror Event Listeners.**
-Any event listener registered on an element MUST be explicitly unregistered in the `onunload()` lifecycle. *(Incident #12)*
+**RULE 5.4: Always Mirror Event Listeners & Options.**
+Any event listener registered on an element MUST be explicitly unregistered in the `onunload()` / `destroy()` lifecycle with matching `AddEventListenerOptions | boolean` (e.g. capture flags), and cross-platform workspace listeners should be unified in `registerWorkspaceEvents()`. *(Incident #12, #54)*
 
 **RULE 5.5: Reset UI state on Reset buttons.**
 When providing "Reset" buttons in modals, store references to `ToggleComponent` instances, and explicitly call `.setValue(false)` to keep the UI in sync with data. *(Incident #23)*
@@ -180,7 +186,7 @@ Explicit user selections (`fileStyle.iconId` / `customStyle.iconId`) must uncond
 Never store unbounded SVGs, data URIs, or vector tokens in plain Maps; always use bounded `LRUCache` to cap maximum memory footprint. *(Incident #35)*
 
 **RULE 5.10: Atomic Clean Across Storage Layers.**
-When resetting or hard cleaning, purge both vault (`.obsidian/icons`) and plugin (`colorful-folders/icons`) directories, clear in-memory dictionaries, and synchronously unmount live DOM nodes. *(Incident #34)*
+When resetting or hard cleaning (`hardReset()`), purge both vault (`.obsidian/icons`) and plugin (`colorful-folders/icons`) directories (accounting for pack aliases via `IconPackIndex.matchesPackId`), clear in-memory dictionaries and caches, reset `lastVersion` only as appropriate for changelog re-display, and synchronously unmount live DOM nodes. *(Incident #34, #56, #57)*
 
 **RULE 5.11: Native Icon Grid ViewBox Detection.**
 Never assume all SVG icon packs use `24x24` viewBoxes. Check `data.info?.height` or pack prefixes (`bi`, `octicon`) before defaulting viewBox dimensions when importing Iconify JSON sets. A `16x16` vector placed in a `0 0 24 24` viewBox causes off-centering and scale loss. *(Incident #39)*
@@ -232,6 +238,11 @@ When supporting interactive dual-state morph animations without requiring manual
 - ALWAYS transform dual-state animations into continuous W3C SMIL syncbase chains (`Master A: begin="0s;cf_lb.end+0.8s"`, `Master B: begin="cf_la.end+0.8s"`).
 - ALWAYS use an `IntersectionObserver` with fresh template node cloning (`wakeElement`) to recover broken Chromium syncbases when elements re-enter the visible viewport.
 
+**RULE 5.24: Dynamic Pack Lists, Settled Provisioning & Virtualized Icon Grids.**
+- **Installed-Only Priority Lists**: Priority hierarchy UIs must dynamically filter to only installed/active packs (`getInstalledPackIds()`), never statically listing uninstalled packs. *(Incident #55)*
+- **Settle Before Version Commit**: Background baseline pack downloads must settle (`Promise.all`) before committing `lastVersion` to settings. *(Incident #57)*
+- **Obsidian-Compliant Virtual Grids**: Large icon grids in modals/settings must use `VirtualizedIconGrid` with `this.viewportEl.createDiv()` (`obsidianmd/prefer-create-el`), `setCssProps()` for dynamic height variables, and specificity-based CSS (no `!important` in `styles.css`).
+
 ---
 
 ## 6. CI/CD & Release Pipeline
@@ -264,6 +275,7 @@ While `read` is sufficient for building and attesting, `write` is mandatory for 
 | 1.14 | #48 *(Notebook Navigator Container Slots)* |
 | 1.15 | #51 *(Dual-Action Coexistence & Scoped Pseudo-Element Suppression)* |
 | 1.16 | #51 *(Optical Scale Factor for Embedded SVG ViewBoxes)* |
+| 1.17 | #59 *(Text Container Height & Sibling Margin Calibration for Animated Icons)* |
 | 2.1 | #15 |
 | 2.2 | #14 *(superseded)* |
 | 2.3 | #24 |
@@ -278,6 +290,7 @@ While `read` is sufficient for building and attesting, `write` is mandatory for 
 | 2.12 | #47 *(Zero-DOM Scanning on Scroll)* |
 | 2.13 | #53 *(Zero-Cost High-Frequency Listener Early Exits)* |
 | 2.14 | #53 *($O(1)$ Prefix Checks for Pack Classification)* |
+| 2.15 | #57, #58 *(Parallel I/O, Monotonic Cache Versions & Cooperative Yielding)* |
 | 3.1 | #16 |
 | 3.2 | #10 |
 | 3.3 | #6, #16 |
@@ -307,5 +320,6 @@ While `read` is sufficient for building and attesting, `write` is mandatory for 
 | 5.19 | #45 *(Safe SVG Decoding & Stroke Integrity)*, #46 |
 | 5.20 | #52 *(Deterministic Variety Seeding & Self-Healing Cache Invalidation)* |
 | 5.21 | #53 *(Leak-Free Teardown & DOM Restoration)* |
+| 5.24 | #55, #57 *(Dynamic Pack Lists, Settled Provisioning & Virtualized Grids)* |
 | 6.1 | #11 |
 | 6.2 | #11 |

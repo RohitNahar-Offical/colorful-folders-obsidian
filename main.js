@@ -365,6 +365,8 @@ body :is([class~="cm-tag-${v}" i], .tag[class~="cm-tag-${v}" i], a.tag[href="#${
             overflow: hidden !important;
             text-overflow: ellipsis !important;
             white-space: nowrap !important;
+            line-height: 1.45 !important;
+            min-height: var(--cf-animated-icon-size, 1.45em) !important;
             min-width: 0 !important;
             flex-grow: 1 !important;
         }
@@ -491,10 +493,12 @@ body :is([class~="cm-tag-${v}" i], .tag[class~="cm-tag-${v}" i], a.tag[href="#${
             display: inline-flex !important;
             align-items: center !important;
             justify-content: center !important;
+            align-self: center !important;
             flex-shrink: 0 !important;
             width: var(--cf-animated-icon-size, ${i}) !important;
             height: var(--cf-animated-icon-size, ${i}) !important;
-            margin-right: 4px !important;
+            margin-left: 0 !important;
+            margin-right: 7px !important;
             vertical-align: middle !important;
             overflow: visible !important;
             color: var(--cf-animated-icon-color, var(--cf-icon-color, inherit)) !important;
@@ -510,6 +514,7 @@ body :is([class~="cm-tag-${v}" i], .tag[class~="cm-tag-${v}" i], a.tag[href="#${
         .notebook-navigator .cf-animated-icon {
             width: 100% !important;
             height: 100% !important;
+            margin-left: 0 !important;
             margin-right: 0 !important;
         }
 

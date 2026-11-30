@@ -851,3 +851,17 @@ When performing a "Hard reset everything" / Factory Reset in **Settings > Advanc
 
 
 
+
+---
+
+## Incident #59 — Animated Icon Descender Clipping & Horizontal Text Misalignment (2026-11-30)
+**What was reported**:
+1. File rows using live animated icons (`.cf-live-animated-icon`) clipped character descenders (such as `g` in `gfear`) at the bottom, whereas static `::before` icon rows (`gOuroboros`) rendered cleanly.
+2. Animated icon rows also exhibited slight horizontal misalignment between the icon/text columns and adjacent static icon rows.
+**Root cause**:
+1. **Lost `::before` Height Support**: Static icons render as `::before` pseudo-elements *inside* `.nav-file-title-content` / `.nav-folder-title-content` (`height: 1.3em`), giving the flex container enough height that `overflow: hidden !important` never clips descenders. Live animated icons are mounted *outside* `.nav-file-title-content` as a preceding sibling (`insertBefore`) while `::before` is hidden (`display: none !important; height: 0 !important`), collapsing `.nav-file-title-content` to the theme's tight `line-height` and slicing descenders.
+2. **Sibling Margin & Optical Padding Offset**: Static `::before` icons sit inside `.nav-file-title-content` (`margin-left: 2px`) with `margin-right: 4px` plus `gap: 6px` (`10px` icon-to-text spacing). `.cf-live-animated-icon` had `margin-right: 4px` (total `6px` with `.nav-file-title-content`'s `margin-left: 2px`), while its `1.15x` scaled `24x24` viewBox already carries ~15% internal padding—making `margin-left: 2px` push the visible icon too far right and `margin-right: 4px` pull the text ~3.5px too far left.
+**Resolution**:
+1. Added `line-height: 1.45 !important;` and `min-height: var(--cf-animated-icon-size, 1.45em) !important;` to `.nav-folder-title-content`, `.nav-file-title-content`, and `.tree-item-inner` in `src/core/BaseCssGenerator.ts`.
+2. Added `align-self: center !important;`, `margin-left: 0 !important;`, and `margin-right: 7px !important;` to `.cf-live-animated-icon, .cf-animated-icon` in `src/core/BaseCssGenerator.ts` (keeping `margin-left: 0 !important; margin-right: 0 !important;` for `.notebook-navigator`).
+**Lesson**: When hiding `::before` inside a flex text container with `overflow: hidden`, always preserve explicit `line-height` and `min-height` on the text container so descenders are never clipped, and calibrate sibling icon margins against the `1.15x` optical viewBox padding.
