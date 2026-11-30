@@ -42,13 +42,15 @@ export class AnimationDomMounter {
 
     /**
      * Reconciles animated icon targets across all visible navigation containers.
+     * Mutation-driven updates can limit mounting to the affected DOM subtrees.
      */
     public reconcile(
         containers: HTMLElement[],
         animatedTargetsMap: Map<string, RegisteredAnimatedTarget>,
         customFolderColors: Record<string, unknown>,
         customIcons: Record<string, unknown>,
-        getRawSvg: (iconId: string) => string
+        getRawSvg: (iconId: string) => string,
+        scoped = false
     ): void {
         if (containers.length === 0 || animatedTargetsMap.size === 0) return;
 
@@ -59,7 +61,11 @@ export class AnimationDomMounter {
             this.pruneStaleIcons(container, animatedTargetsMap);
 
             // 2. Mount or update active animated icons for each target
-            this.mountActiveTargets(container, animatedTargetsMap, customFolderColors, customIcons, getRawSvg);
+            if (scoped) {
+                this.mountScopedTargets(container, animatedTargetsMap, customFolderColors, customIcons, getRawSvg);
+            } else {
+                this.mountActiveTargets(container, animatedTargetsMap, customFolderColors, customIcons, getRawSvg);
+            }
         }
     }
 
@@ -105,34 +111,69 @@ export class AnimationDomMounter {
             const titleEl = container.querySelector<HTMLElement>(
                 `${ANIMATION_SELECTORS.TARGET_ROW_IS}[data-path="${safePath}"]`
             );
-            if (!titleEl) continue;
-
-            const textEl = titleEl.querySelector<HTMLElement>(ANIMATION_SELECTORS.NAV_TEXT);
-            if (!textEl) continue;
-
-            const styleObj = customFolderColors[targetPath] || customIcons[targetPath];
-            const customIconColor = (typeof styleObj === 'object' && styleObj !== null) ? (styleObj as { iconColor?: string }).iconColor : undefined;
-
-            // Notebook Navigator dedicated icon container slot
-            const nnIconSlot = titleEl.querySelector<HTMLElement>(ANIMATION_SELECTORS.NN_ICON_SLOT);
-
-            // Synchronize row classes for CSS ::before static icon suppression
-            this.syncRowStateClasses(titleEl, targetConfig);
-
-            // Folder closed/open states and file default/active states are independent.
-            if (targetConfig.iconId) {
-                this.mountOrUpdateLiveIcon(titleEl, textEl, nnIconSlot, targetConfig.iconId, null, 'both', customIconColor, getRawSvg);
-            } else {
-                if (targetConfig.closedIconId) {
-                    this.mountOrUpdateLiveIcon(titleEl, textEl, nnIconSlot, targetConfig.closedIconId, 'cf-animated-closed', 'closed', customIconColor, getRawSvg);
-                }
-                if (targetConfig.openIconId) {
-                    this.mountOrUpdateLiveIcon(titleEl, textEl, nnIconSlot, targetConfig.openIconId, 'cf-animated-open', 'open', customIconColor, getRawSvg);
-                }
+            if (titleEl) {
+                this.mountTarget(titleEl, targetPath, targetConfig, customFolderColors, customIcons, getRawSvg);
             }
-            if (targetConfig.activeIconId) {
-                this.mountOrUpdateLiveIcon(titleEl, textEl, nnIconSlot, targetConfig.activeIconId, 'cf-animated-active-file', 'active', customIconColor, getRawSvg);
+        }
+    }
+
+    private mountScopedTargets(
+        scope: HTMLElement,
+        targetsMap: Map<string, RegisteredAnimatedTarget>,
+        customFolderColors: Record<string, unknown>,
+        customIcons: Record<string, unknown>,
+        getRawSvg: (iconId: string) => string
+    ): void {
+        const rows: HTMLElement[] = [];
+        if (scope.matches(ANIMATION_SELECTORS.TARGET_ROW_IS) && scope.hasAttribute('data-path')) {
+            rows.push(scope);
+        }
+        const descendants = scope.querySelectorAll<HTMLElement>(`${ANIMATION_SELECTORS.TARGET_ROW_IS}[data-path]`);
+        for (let i = 0; i < descendants.length; i++) rows.push(descendants[i]);
+
+        for (let i = 0; i < rows.length; i++) {
+            const titleEl = rows[i];
+            const targetPath = titleEl.getAttribute('data-path');
+            const targetConfig = targetPath ? targetsMap.get(targetPath) : undefined;
+            if (targetPath && targetConfig) {
+                this.mountTarget(titleEl, targetPath, targetConfig, customFolderColors, customIcons, getRawSvg);
             }
+        }
+    }
+
+    private mountTarget(
+        titleEl: HTMLElement,
+        targetPath: string,
+        targetConfig: RegisteredAnimatedTarget,
+        customFolderColors: Record<string, unknown>,
+        customIcons: Record<string, unknown>,
+        getRawSvg: (iconId: string) => string
+    ): void {
+        const textEl = titleEl.querySelector<HTMLElement>(ANIMATION_SELECTORS.NAV_TEXT);
+        if (!textEl) return;
+
+        const styleObj = customFolderColors[targetPath] || customIcons[targetPath];
+        const customIconColor = (typeof styleObj === 'object' && styleObj !== null) ? (styleObj as { iconColor?: string }).iconColor : undefined;
+
+        // Notebook Navigator dedicated icon container slot
+        const nnIconSlot = titleEl.querySelector<HTMLElement>(ANIMATION_SELECTORS.NN_ICON_SLOT);
+
+        // Synchronize row classes for CSS ::before static icon suppression
+        this.syncRowStateClasses(titleEl, targetConfig);
+
+        // Folder closed/open states and file default/active states are independent.
+        if (targetConfig.iconId) {
+            this.mountOrUpdateLiveIcon(titleEl, textEl, nnIconSlot, targetConfig.iconId, null, 'both', customIconColor, getRawSvg);
+        } else {
+            if (targetConfig.closedIconId) {
+                this.mountOrUpdateLiveIcon(titleEl, textEl, nnIconSlot, targetConfig.closedIconId, 'cf-animated-closed', 'closed', customIconColor, getRawSvg);
+            }
+            if (targetConfig.openIconId) {
+                this.mountOrUpdateLiveIcon(titleEl, textEl, nnIconSlot, targetConfig.openIconId, 'cf-animated-open', 'open', customIconColor, getRawSvg);
+            }
+        }
+        if (targetConfig.activeIconId) {
+            this.mountOrUpdateLiveIcon(titleEl, textEl, nnIconSlot, targetConfig.activeIconId, 'cf-animated-active-file', 'active', customIconColor, getRawSvg);
         }
     }
 
