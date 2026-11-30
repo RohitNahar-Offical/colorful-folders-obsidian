@@ -43,8 +43,8 @@ export class DOMObserverService {
         return !!this.plugin.animatedIconService?.hasAnyAnimatedIcons();
     }
 
-    public syncAnimatedIcons(): void {
-        this.plugin.animatedIconService?.syncAnimatedIcons();
+    public syncAnimatedIcons(scopes?: HTMLElement[]): void {
+        this.plugin.animatedIconService?.syncAnimatedIcons(scopes);
     }
 
     initDividerObserver() {
@@ -80,6 +80,7 @@ export class DOMObserverService {
             if (this.plugin.isSyncingDividers || this.isScrolling || this.plugin.isDragging) return;
 
             let hasRelevantChange = false;
+            const animatedScopes = this.hasAnyAnimatedIcons() ? new Set<HTMLElement>() : null;
             for (const m of mutations) {
                 if (m.type !== 'childList') continue;
 
@@ -123,7 +124,7 @@ export class DOMObserverService {
 
                 if (m.addedNodes.length > 0 || m.removedNodes.length > 0) {
                     hasRelevantChange = true;
-                    break;
+                    if (targetEl?.nodeType === 1) animatedScopes?.add(targetEl);
                 }
             }
 
@@ -137,8 +138,9 @@ export class DOMObserverService {
                     if (this.plugin.dividerManager?.hasAnyDividers()) {
                         this.plugin.dividerManager.syncDividers();
                     }
-                    if (this.hasAnyAnimatedIcons()) {
-                        this.syncAnimatedIcons();
+                    if (animatedScopes && this.hasAnyAnimatedIcons()) {
+                        const scopes = Array.from(animatedScopes).filter((scope) => scope.isConnected);
+                        this.syncAnimatedIcons(scopes);
                     }
                 });
             }

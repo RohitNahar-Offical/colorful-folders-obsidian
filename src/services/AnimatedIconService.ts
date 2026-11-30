@@ -212,8 +212,9 @@ export class AnimatedIconService {
 
     /**
      * Reconciles animated icon elements across all visible file explorer views.
+     * DOM observers may pass affected subtrees to avoid rescanning the whole vault.
      */
-    public syncAnimatedIcons(): void {
+    public syncAnimatedIcons(scopes?: HTMLElement[]): void {
         if (!this.hasAnyAnimatedIcons()) return;
 
         const customFolderColors = this.plugin.settings?.customFolderColors || {};
@@ -264,14 +265,16 @@ export class AnimatedIconService {
         }
 
         if (targetsMap.size === 0) return;
+        if (scopes && scopes.length === 0) return;
 
-        const containers = this.getAllNavContainers();
+        const containers = scopes || this.getAllNavContainers();
         this.domMounter.reconcile(
             containers,
             targetsMap,
             customFolderColors,
             customIcons,
-            (id: string) => this.plugin.iconManager?.getRawIconSvg(id) || ''
+            (id: string) => this.plugin.iconManager?.getRawIconSvg(id) || '',
+            scopes !== undefined
         );
     }
 
