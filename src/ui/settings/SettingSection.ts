@@ -11,6 +11,8 @@ export abstract class SettingSection {
 
     abstract render(containerEl: HTMLElement): void;
 
+    public dispose(): void {}
+
     protected refreshTab(): void {
         this.settingTab.refresh();
     }

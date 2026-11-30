@@ -52,6 +52,7 @@ export class ColorfulFoldersSettingTab extends obsidian.PluginSettingTab {
     public renderContent(): void {
         const rootEl = this.containerEl;
         const savedScrollTop = rootEl.scrollTop;
+        this.iconSection.dispose();
         rootEl.empty();
         rootEl.addClass('colorful-folders-config');
         rootEl.setCssStyles({
@@ -91,6 +92,7 @@ export class ColorfulFoldersSettingTab extends obsidian.PluginSettingTab {
         const btnAI = createTabBtn("ai", "bot", t("settings.tab.ai"));
         const btnSys = createTabBtn("sys", "shield-check", t("settings.tab.privacy"));
 
+        const renderedTabs = new Set<string>();
         const setTab = (tabKey: string) => {
             this.activeTab = tabKey;
             generalPanel.setCssStyles({ display: (tabKey === "gen" ? "block" : "none") });
@@ -104,16 +106,22 @@ export class ColorfulFoldersSettingTab extends obsidian.PluginSettingTab {
             btnIcon.toggleClass('is-active', tabKey === "icon");
             btnAI.toggleClass('is-active', tabKey === "ai");
             btnSys.toggleClass('is-active', tabKey === "sys");
+
+            if (renderedTabs.has(tabKey)) return;
+            if (tabKey === "gen") {
+                try { this.generalSection.render(generalPanel); renderedTabs.add(tabKey); } catch (e) { console.error("Colorful Folders: Error rendering General section", e as Error); }
+            } else if (tabKey === "int") {
+                try { this.featuresSection.render(intPanel); renderedTabs.add(tabKey); } catch (e) { console.error("Colorful Folders: Error rendering Features section", e as Error); }
+            } else if (tabKey === "icon") {
+                try { this.iconSection.render(iconPanel); renderedTabs.add(tabKey); } catch (e) { console.error("Colorful Folders: Error rendering Icon section", e as Error); }
+            } else if (tabKey === "ai") {
+                try { this.aiSection.render(aiPanel); renderedTabs.add(tabKey); } catch (e) { console.error("Colorful Folders: Error rendering AI section", e as Error); }
+            } else if (tabKey === "sys") {
+                try { this.privacySection.render(sysPanel); renderedTabs.add(tabKey); } catch (e) { console.error("Colorful Folders: Error rendering Privacy section", e as Error); }
+            }
         };
 
         setTab(this.activeTab || "gen");
-
-        // Delegate Section Rendering (SRP / OOP)
-        try { this.generalSection.render(generalPanel); } catch (e) { console.error("Colorful Folders: Error rendering General section", e as Error); }
-        try { this.featuresSection.render(intPanel); } catch (e) { console.error("Colorful Folders: Error rendering Features section", e as Error); }
-        try { this.iconSection.render(iconPanel); } catch (e) { console.error("Colorful Folders: Error rendering Icon section", e as Error); }
-        try { this.aiSection.render(aiPanel); } catch (e) { console.error("Colorful Folders: Error rendering AI section", e as Error); }
-        try { this.privacySection.render(sysPanel); } catch (e) { console.error("Colorful Folders: Error rendering Privacy section", e as Error); }
 
         if (savedScrollTop > 0) {
             window.requestAnimationFrame(() => {
@@ -124,6 +132,10 @@ export class ColorfulFoldersSettingTab extends obsidian.PluginSettingTab {
 
     override display(): void {
         this.renderContent();
+    }
+
+    override hide(): void {
+        this.iconSection.dispose();
     }
 
     async processIconData(data: Record<string, unknown>): Promise<number> {

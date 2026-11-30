@@ -152,6 +152,8 @@ export class AnimatedIconService {
             target.closedIconId = iconId;
         } else if (state === 'open') {
             target.openIconId = iconId;
+        } else if (state === 'active') {
+            target.activeIconId = iconId;
         } else {
             target.iconId = iconId;
         }
@@ -210,8 +212,9 @@ export class AnimatedIconService {
 
     /**
      * Reconciles animated icon elements across all visible file explorer views.
+     * DOM observers may pass affected subtrees to avoid rescanning the whole vault.
      */
-    public syncAnimatedIcons(): void {
+    public syncAnimatedIcons(scopes?: HTMLElement[]): void {
         if (!this.hasAnyAnimatedIcons()) return;
 
         const customFolderColors = this.plugin.settings?.customFolderColors || {};
@@ -236,6 +239,10 @@ export class AnimatedIconService {
                         target.openIconId = style.expandedIconId;
                         hasAny = true;
                     }
+                    if (style.activeIconId && this.isAnimatedIcon(style.activeIconId)) {
+                        target.activeIconId = style.activeIconId;
+                        hasAny = true;
+                    }
                     if (hasAny) {
                         fallbackMap.set(p, target);
                     }
@@ -258,14 +265,16 @@ export class AnimatedIconService {
         }
 
         if (targetsMap.size === 0) return;
+        if (scopes && scopes.length === 0) return;
 
-        const containers = this.getAllNavContainers();
+        const containers = scopes || this.getAllNavContainers();
         this.domMounter.reconcile(
             containers,
             targetsMap,
             customFolderColors,
             customIcons,
-            (id: string) => this.plugin.iconManager?.getRawIconSvg(id) || ''
+            (id: string) => this.plugin.iconManager?.getRawIconSvg(id) || '',
+            scopes !== undefined
         );
     }
 

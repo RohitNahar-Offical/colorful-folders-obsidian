@@ -251,7 +251,7 @@ export class StyleGenerator {
         // Process Files
         for (const child of copyFiles) {
                 const fileStyle = this.getStyle(child.path);
-                const hasCustomStyle = !!(fileStyle && (fileStyle.hex || fileStyle.iconId || fileStyle.iconColor || fileStyle.textColor || fileStyle.textGradient || fileStyle.isBold || fileStyle.isItalic));
+                const hasCustomStyle = !!(fileStyle && (fileStyle.hex || fileStyle.iconId || fileStyle.activeIconId || fileStyle.iconColor || fileStyle.textColor || fileStyle.textGradient || fileStyle.isBold || fileStyle.isItalic));
                 const hasInherited = !!(inheritedStyle && inheritedStyle.applyToFiles);
                 const isColorTextActive = this.settings.colorText !== 'none' && this.settings.colorText !== false;
                 const needsProcessing = hasCustomStyle || hasInherited || autoColorFiles || autoIcons || isColorTextActive || (passedColor !== null) || (this.settings.notebookNavigatorSupport && this.settings.notebookNavigatorFileBackground) || !!this.settings.globalBackgroundColor;
@@ -456,7 +456,7 @@ export class StyleGenerator {
                     `, [
                         `body .nav-files-container .nav-file-title[data-path="${safePath}"] > .tree-item-icon:not(.collapse-indicator):not(.collapse-icon)`,
                         `body .nav-files-container .tree-item-self[data-path="${safePath}"] > .tree-item-icon:not(.collapse-indicator):not(.collapse-icon)`
-                    ], `hideNativeTreeIcon_${safePath}`);
+                    ], 'hideNativeTreeIcon');
                 }
 
                 const fileIconSels = fileTextSels.map(s => s + '::before');
@@ -531,14 +531,63 @@ export class StyleGenerator {
                 const activeFileIcon = (fileStyle?.activeIconId && this.isValidIconStr(fileStyle.activeIconId)) ? fileStyle.activeIconId : null;
                 if (activeFileIcon) {
                     const isActiveAnimated = !!this.plugin.animatedIconService?.isAnimatedIcon(activeFileIcon);
+                    const activeNnRowSel = `body .notebook-navigator .nn-file.is-active[data-path="${safePath}"]:not(.nn-header)`;
+                    const activeFileRowSels = [
+                        `body .nav-files-container .nav-file-title.is-active[data-path="${safePath}"]:not(.nn-file)`,
+                        `body .nav-files-container .tree-item-self.is-active[data-path="${safePath}"]:not(.nav-folder-title):not(.nn-file):not(.nn-navitem)`,
+                        activeNnRowSel
+                    ];
+                    const activeFileSels = [
+                        `${activeFileRowSels[0]} .nav-file-title-content::before`,
+                        `${activeFileRowSels[1]} .tree-item-inner::before`
+                    ];
+                    const activeNnIconSels = [
+                        `${activeNnRowSel} .nn-file-icon-slot`,
+                        `${activeNnRowSel} .nn-file-icon:not(.nn-file-icon-slot *)`,
+                        `${activeNnRowSel} .nn-icon-container`
+                    ];
+                    const activeFileRenderSels = [...activeFileSels, ...activeNnIconSels];
+
+                    // A file's active icon must not replace its default animated icon
+                    // while the file is inactive, regardless of the other icon's type.
+                    grouper.add(`
+                        display: none !important;
+                    `, activeFileRowSels.map(s => `${s} .cf-live-animated-icon:not(.cf-animated-active-file)`), 'activeFileIcon_hideDefaultLive');
+                    grouper.add(`
+                        display: none !important;
+                    `, [
+                        ...activeFileRowSels.slice(0, 2).map(s => `${s} > .tree-item-icon:not(.collapse-indicator):not(.collapse-icon)`),
+                        ...activeNnIconSels.flatMap(s => [
+                            `${s} > svg:not(.cf-live-animated-icon)`,
+                            `${s} > span:not(.cf-live-animated-icon)`
+                        ])
+                    ], 'activeFileIcon_hideNative');
+
                     if (isActiveAnimated) {
-                        this.plugin.animatedIconService?.registerActiveAnimatedTarget(child.path, activeFileIcon, 'both');
+                        this.plugin.animatedIconService?.registerActiveAnimatedTarget(child.path, activeFileIcon, 'active');
+                        grouper.add(`
+                            display: none !important;
+                        `, [
+                            `body .nav-files-container .nav-file-title[data-path="${safePath}"]:not(.is-active):not(.nn-file) .cf-live-animated-icon.cf-animated-active-file`,
+                            `body .nav-files-container .tree-item-self[data-path="${safePath}"]:not(.is-active):not(.nav-folder-title):not(.nn-file):not(.nn-navitem) .cf-live-animated-icon.cf-animated-active-file`,
+                            `body .notebook-navigator .nn-file[data-path="${safePath}"]:not(.is-active):not(.nn-header) .cf-live-animated-icon.cf-animated-active-file`
+                        ], 'activeFileIcon_hideInactiveLive');
+                        grouper.add(`
+                            display: none !important;
+                            content: none !important;
+                            -webkit-mask-image: none !important;
+                            mask-image: none !important;
+                            width: 0 !important;
+                            height: 0 !important;
+                        `, activeFileSels, 'activeFileIcon_animatedSuppress');
+                        grouper.add(`
+                            content: none !important;
+                            background-color: transparent !important;
+                            -webkit-mask-image: none !important;
+                            mask-image: none !important;
+                        `, activeNnIconSels, 'activeFileIcon_animatedNnSuppress');
                     } else {
                         const isActiveCustomEmoji = this.plugin.iconManager.isEmojiIcon(activeFileIcon);
-                        const activeFileSels = [
-                            `body .nav-files-container .nav-file-title.is-active[data-path="${safePath}"]:not(.nn-file) .nav-file-title-content::before`,
-                            `body .nav-files-container .tree-item-self.is-active[data-path="${safePath}"]:not(.nav-folder-title):not(.nn-file):not(.nn-navitem) .tree-item-inner::before`
-                        ];
                         if (isActiveCustomEmoji) {
                             grouper.add(`
                                 content: "${activeFileIcon} " !important;
@@ -553,7 +602,7 @@ export class StyleGenerator {
                                 background-color: transparent !important;
                                 -webkit-mask-image: none !important;
                                 mask-image: none !important;
-                            `, activeFileSels, `activeFileIcon_${activeFileIcon}_emoji_${effFileIconW}`);
+                            `, activeFileRenderSels, `activeFileIcon_${activeFileIcon}_emoji_${effFileIconW}`);
                         } else {
                             const activeMaskUrl = this.plugin.iconManager.getMaskDataUri(activeFileIcon);
                             if (activeMaskUrl) {
@@ -575,7 +624,7 @@ export class StyleGenerator {
                                     -webkit-mask-size: contain !important;
                                     mask-size: contain !important;
                                     opacity: 1.0 !important;
-                                `, activeFileSels, `activeFileIcon_${activeFileIcon}_svg_${effFileIconW}`);
+                                `, activeFileRenderSels, `activeFileIcon_${activeFileIcon}_svg_${effFileIconW}`);
                             }
                         }
                     }

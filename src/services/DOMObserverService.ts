@@ -38,13 +38,14 @@ export class DOMObserverService {
     }
 
     private pendingSyncFrame: number | null = null;
+    private pendingAnimatedScopes = new Set<HTMLElement>();
 
     public hasAnyAnimatedIcons(): boolean {
         return !!this.plugin.animatedIconService?.hasAnyAnimatedIcons();
     }
 
-    public syncAnimatedIcons(): void {
-        this.plugin.animatedIconService?.syncAnimatedIcons();
+    public syncAnimatedIcons(scopes?: HTMLElement[]): void {
+        this.plugin.animatedIconService?.syncAnimatedIcons(scopes);
     }
 
     initDividerObserver() {
@@ -80,6 +81,7 @@ export class DOMObserverService {
             if (this.plugin.isSyncingDividers || this.isScrolling || this.plugin.isDragging) return;
 
             let hasRelevantChange = false;
+            const trackAnimatedScopes = this.hasAnyAnimatedIcons();
             for (const m of mutations) {
                 if (m.type !== 'childList') continue;
 
@@ -123,7 +125,7 @@ export class DOMObserverService {
 
                 if (m.addedNodes.length > 0 || m.removedNodes.length > 0) {
                     hasRelevantChange = true;
-                    break;
+                    if (trackAnimatedScopes && targetEl?.nodeType === 1) this.pendingAnimatedScopes.add(targetEl);
                 }
             }
 
@@ -137,8 +139,12 @@ export class DOMObserverService {
                     if (this.plugin.dividerManager?.hasAnyDividers()) {
                         this.plugin.dividerManager.syncDividers();
                     }
-                    if (this.hasAnyAnimatedIcons()) {
-                        this.syncAnimatedIcons();
+                    if (this.pendingAnimatedScopes.size > 0 && this.hasAnyAnimatedIcons()) {
+                        const scopes = Array.from(this.pendingAnimatedScopes).filter((scope) => scope.isConnected);
+                        this.pendingAnimatedScopes.clear();
+                        if (scopes.length > 0) this.syncAnimatedIcons(scopes);
+                    } else {
+                        this.pendingAnimatedScopes.clear();
                     }
                 });
             }
@@ -178,6 +184,7 @@ export class DOMObserverService {
             window.cancelAnimationFrame(this.pendingSyncFrame);
             this.pendingSyncFrame = null;
         }
+        this.pendingAnimatedScopes.clear();
         if (this.dividerObserver) {
             this.dividerObserver.disconnect();
             this.dividerObserver = null;

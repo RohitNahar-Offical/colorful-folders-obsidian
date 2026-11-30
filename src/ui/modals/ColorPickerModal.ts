@@ -7,6 +7,8 @@ import { ColorResolver, isDarkMode } from '../../core/ColorResolver';
 import { RainbowManager } from '../../core/RainbowManager';
 import { IconPackIndex } from '../../core/IconPackIndex';
 import { t } from '../../lang/helpers';
+import { LRUCache } from '../../common/LRUCache';
+import { VirtualizedIconGrid } from '../components/VirtualizedIconGrid';
 
 
 
@@ -30,6 +32,8 @@ _headerIconSize: number;
 _prevIconSize: number;
 _addToRecentlyUsed: (iconId: string) => Promise<void>;
 modifiedFields: Set<string>;
+	private virtualGrid: VirtualizedIconGrid<string> | null = null;
+	private searchTimeout: number | null = null;
 
     constructor(app: obsidian.App, plugin: IColorfulFoldersPlugin, item: obsidian.TAbstractFile, focusSection: string | null = null) {
         super(app);
@@ -68,6 +72,12 @@ modifiedFields: Set<string>;
 
     onOpen() {
         const { contentEl, modalEl } = this;
+        this.virtualGrid?.destroy();
+        this.virtualGrid = null;
+        if (this.searchTimeout !== null) {
+            window.clearTimeout(this.searchTimeout);
+            this.searchTimeout = null;
+        }
         contentEl.empty();
         modalEl.setCssStyles({
             maxWidth: "580px",
@@ -944,11 +954,13 @@ modifiedFields: Set<string>;
         });
 
 
-        // Icon grid
+        const recentWrap = ic.createDiv();
+
+        // The main grid is windowed; recently used icons stay in a separate,
+        // small (at most 12) static region above it.
         const iconGrid = ic.createDiv({ cls: "cf-icon-grid" });
         iconGrid.setCssStyles({
-            display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(44px, 1fr))",
-            gap: "4px", maxHeight: "280px", overflowY: "auto",
+            maxHeight: "280px", overflowY: "auto",
             border: "1px solid var(--background-modifier-border)",
             borderRadius: "8px", padding: "8px"
         });
@@ -958,10 +970,13 @@ modifiedFields: Set<string>;
         const lucideIcons = Array.from(new Set(
             lucideRaw.map(id => id.replace(/^lucide-/, ''))
         )).filter(id => id.length > 0 && !id.includes(':'));
-        
-        // Prioritize custom icons at the top
-        const allIconsSet = new Set([...combinedCustomIds, ...lucideIcons]);
-        const allIcons = Array.from(allIconsSet);
+        const allIcons = Array.from(new Set([...combinedCustomIds, ...lucideIcons]));
+        const lowerNames = new Map(allIcons.map(id => [id, id.toLowerCase()]));
+        const packByIcon = new Map(combinedCustomIds.map(id => [id, IconPackIndex.getPackPrefix(id)]));
+        const iconScale = this.plugin.settings.iconScale || 1.0;
+        const gridIconW = Math.round(24 * iconScale);
+        const cellSize = Math.round(44 * (iconScale > 1.0 ? iconScale : 1.0));
+        const svgTemplateCache = new LRUCache<string, Element>(256);
 
         const isValidIconId = (iconId: string): boolean => {
             if (!iconId) return false;
@@ -971,44 +986,49 @@ modifiedFields: Set<string>;
             return false;
         };
 
-        // Purge invalid/stale icons from recentlyUsedIcons
         if (this.plugin.settings.recentlyUsedIcons && this.plugin.settings.recentlyUsedIcons.length > 0) {
             this.plugin.settings.recentlyUsedIcons = this.plugin.settings.recentlyUsedIcons.filter(id => isValidIconId(id));
         }
 
-        const createIconCell = (id: string, targetEl: HTMLElement) => {
+        const getSvgTemplate = (id: string, rawSvg: string): Element | null => {
+            const cached = svgTemplateCache.get(id);
+            if (cached) return cached;
+            const cleanSvg = rawSvg.includes('\\"') ? rawSvg.replace(/\\"/g, '"') : rawSvg;
+            // eslint-disable-next-line no-unsanitized/method -- Contextual fragment is safe here as svg content comes from curated internal asset maps or local files
+            const frag = activeDocument.createRange().createContextualFragment(cleanSvg);
+            const svgEl = frag.querySelector("svg");
+            if (!svgEl) return null;
+            svgEl.removeAttribute("width");
+            svgEl.removeAttribute("height");
+            svgTemplateCache.set(id, svgEl);
+            return svgEl;
+        };
+
+        const renderIconCell = (id: string, cell: HTMLElement) => {
             if (!isValidIconId(id)) return;
-
-            const iconScale = this.plugin.settings.iconScale || 1.0;
-            const gridIconW = Math.round(24 * iconScale);
-            const cellSize = Math.round(44 * (iconScale > 1.0 ? iconScale : 1.0));
-
-            const cell = targetEl.createDiv({ cls: "cf-icon-cell" });
+            cell.addClass("cf-icon-cell");
+            const isSelectedCell = this.folderStyle[targetIconField] === id;
             cell.setCssStyles({
                 width: `${cellSize}px`, height: `${cellSize}px`, borderRadius: "7px",
                 display: "flex", alignItems: "center", justifyContent: "center",
-                cursor: "pointer", transition: "all 0.12s ease",
-                backgroundColor: this.folderStyle[targetIconField] === id ? "var(--interactive-accent)" : "transparent",
-                border: "2px solid " + (this.folderStyle[targetIconField] === id ? "var(--interactive-accent)" : "transparent")
+                cursor: "pointer", transition: "background-color 0.12s ease",
+                backgroundColor: isSelectedCell ? "var(--interactive-accent)" : "transparent",
+                border: "2px solid " + (isSelectedCell ? "var(--interactive-accent)" : "transparent")
             });
-            const isSelectedCell = this.folderStyle[targetIconField] === id;
+
             if (this.plugin.iconManager.isEmojiIcon(id)) {
                 cell.setText(id);
                 cell.setCssStyles({ fontSize: `${Math.round(gridIconW * 0.85)}px` });
             } else {
                 const rawSvg = this.plugin.iconManager.getRawIconSvg(id);
                 if (rawSvg) {
-                    const cleanSvg = rawSvg.includes('\\"') ? rawSvg.replace(/\\"/g, '"') : rawSvg;
-                    // eslint-disable-next-line no-unsanitized/method -- Contextual fragment is safe here as svg content comes from curated internal asset maps or local files
-                    const frag = activeDocument.createRange().createContextualFragment(cleanSvg);
-                    const svgEl = frag.querySelector("svg");
-                    if (svgEl) {
-                        svgEl.removeAttribute("width");
-                        svgEl.removeAttribute("height");
+                    const templateSvg = getSvgTemplate(id, rawSvg);
+                    if (templateSvg) {
+                        const svgEl = templateSvg.cloneNode(true) as HTMLElement;
                         const isMeteo = id.startsWith('meteocons-') || id.startsWith('meteocons:') || id.startsWith('meteocons_');
                         const isGenerative = id.startsWith('generative-') || id.startsWith('generative:') || id.startsWith('generative_');
                         const isUseAnimations = id.startsWith('useanimations-') || id.startsWith('useanimations:') || id.startsWith('useanimations_') || id.startsWith('ua-');
-                        (svgEl as unknown as HTMLElement).setCssStyles({
+                        svgEl.setCssStyles({
                             width: `${gridIconW}px`, height: `${gridIconW}px`,
                             color: isSelectedCell ? "#fff" : "var(--text-normal)",
                             ...(isMeteo ? { transform: "scale(1.45)", transformOrigin: "center center" } : (isGenerative ? { transform: "scale(1.2)", transformOrigin: "center center" } : (isUseAnimations ? { transform: "scale(1.15)", transformOrigin: "center center" } : {})))
@@ -1021,13 +1041,11 @@ modifiedFields: Set<string>;
                     if (cellSvg) {
                         cellSvg.removeAttribute('width');
                         cellSvg.removeAttribute('height');
-                        cellSvg.setCssStyles({
-                            width: `${gridIconW}px`, height: `${gridIconW}px`,
-                            color: isSelectedCell ? "#fff" : "var(--text-normal)"
-                        });
+                        cellSvg.setCssStyles({ width: `${gridIconW}px`, height: `${gridIconW}px`, color: isSelectedCell ? "#fff" : "var(--text-normal)" });
                     }
                 }
             }
+
             cell.title = id;
             cell.onmouseenter = () => {
                 if (this.folderStyle[targetIconField] !== id) cell.setCssStyles({ backgroundColor: "var(--background-modifier-hover)" });
@@ -1044,21 +1062,31 @@ modifiedFields: Set<string>;
                 }
                 this.modifiedFields.add(targetIconField);
                 if (this._updatePreview) this._updatePreview();
-                renderIcons(searchInput.value, filterSelect.value);
+                renderIcons(searchInput.value, filterSelect.value, false);
             };
         };
 
-        const renderIcons = (search: string, packFilter: string = "all") => {
-            iconGrid.empty();
+        const createStaticIconCell = (id: string, targetEl: HTMLElement) => {
+            const cell = targetEl.createDiv();
+            renderIconCell(id, cell);
+        };
 
-            // 0. Render Recently Used if no search/filter
+        const virtualGrid = new VirtualizedIconGrid<string>({
+            container: iconGrid,
+            itemSize: cellSize,
+            gap: 4,
+            renderItem: renderIconCell
+        });
+        this.virtualGrid = virtualGrid;
+
+        const renderIcons = (search: string, packFilter: string = "all", resetScroll: boolean = true) => {
+            recentWrap.empty();
             if (!search && packFilter === "all" && this.plugin.settings.recentlyUsedIcons && this.plugin.settings.recentlyUsedIcons.length > 0) {
                 const validRecent = this.plugin.settings.recentlyUsedIcons.filter(id => isValidIconId(id));
                 if (validRecent.length > 0) {
-                    const recentHeader = iconGrid.createDiv();
+                    const recentHeader = recentWrap.createDiv();
                     recentHeader.setCssStyles({
-                        gridColumn: "1/-1", fontSize: "0.7em", fontWeight: "700",
-                        textTransform: "uppercase", color: "var(--text-accent)",
+                        fontSize: "0.7em", fontWeight: "700", textTransform: "uppercase", color: "var(--text-accent)",
                         padding: "4px 2px", borderBottom: "1px solid var(--background-modifier-border)",
                         marginBottom: "4px", display: "flex", alignItems: "center", gap: "6px"
                     });
@@ -1068,24 +1096,19 @@ modifiedFields: Set<string>;
                     if (rsvg) rsvg.setCssStyles({ width: "12px", height: "12px" });
                     recentHeader.createSpan({ text: t("modal.color_picker.recently_used") });
 
-                    validRecent.forEach(id => {
-                        createIconCell(id, iconGrid);
-                    });
+                    const recentGrid = recentWrap.createDiv();
+                    recentGrid.setCssStyles({ display: "flex", flexWrap: "wrap", gap: "4px", padding: "4px 0" });
+                    validRecent.forEach(id => createStaticIconCell(id, recentGrid));
 
-                    const allHeader = iconGrid.createDiv();
+                    const allHeader = recentWrap.createDiv({ text: t("modal.color_picker.all_icons_header") });
                     allHeader.setCssStyles({
-                        gridColumn: "1/-1", fontSize: "0.7em", fontWeight: "700",
-                        textTransform: "uppercase", color: "var(--text-muted)",
-                        padding: "12px 2px 4px", borderBottom: "1px solid var(--background-modifier-border)",
-                        marginBottom: "4px"
+                        fontSize: "0.7em", fontWeight: "700", textTransform: "uppercase", color: "var(--text-muted)",
+                        padding: "12px 2px 4px", borderBottom: "1px solid var(--background-modifier-border)", marginBottom: "4px"
                     });
-                    allHeader.createDiv({ text: t("modal.color_picker.all_icons_header") });
                 }
             }
 
             let filtered = allIcons;
-            
-            // 1. Apply Pack Filter
             if (packFilter !== "all") {
                 if (packFilter === "lucide") {
                     filtered = lucideIcons;
@@ -1093,29 +1116,17 @@ modifiedFields: Set<string>;
                     filtered = combinedCustomIds.filter(id => this.plugin.animatedIconService?.isAnimatedIcon(id));
                 } else {
                     filtered = combinedCustomIds.filter(id => {
-                        const pfx = IconPackIndex.getPackPrefix(id);
+                        const pfx = packByIcon.get(id);
                         if (packFilter === "custom") return pfx === "custom" || !id.includes("-");
                         return pfx === packFilter;
                     });
                 }
             }
-
-            // 2. Apply Search Filter
             if (search) {
                 const s = search.toLowerCase();
-                filtered = filtered.filter(id => id.toLowerCase().includes(s));
+                filtered = filtered.filter(id => lowerNames.get(id)?.includes(s));
             }
-
-            // 3. Final display (Prioritized and capped)
-            filtered.slice(0, 1000).forEach(id => {
-                createIconCell(id, iconGrid);
-            });
-            if (filtered.length === 0) {
-                const emptyMsg = iconGrid.createDiv({ text: "No icons found" });
-                emptyMsg.setCssStyles({
-                    padding: "20px", textAlign: "center", color: "var(--text-muted)", fontSize: "0.85em", gridColumn: "1/-1"
-                });
-            }
+            virtualGrid.setItems(filtered, "No icons found", resetScroll);
         };
         renderIcons("", "all");
 
@@ -1123,16 +1134,19 @@ modifiedFields: Set<string>;
             if (!iconId || !isValidIconId(iconId)) return;
             if (!this.plugin.settings.recentlyUsedIcons) this.plugin.settings.recentlyUsedIcons = [];
             let list = this.plugin.settings.recentlyUsedIcons;
-            // Remove if exists
             list = list.filter(i => i !== iconId);
-            // Add to front
             list.unshift(iconId);
-            // Cap at 12
             this.plugin.settings.recentlyUsedIcons = list.slice(0, 12);
             await this.plugin.saveSettings();
         };
 
-        searchInput.oninput = () => renderIcons(searchInput.value, filterSelect.value);
+        searchInput.oninput = () => {
+            if (this.searchTimeout !== null) window.clearTimeout(this.searchTimeout);
+            this.searchTimeout = window.setTimeout(() => {
+                this.searchTimeout = null;
+                renderIcons(searchInput.value, filterSelect.value);
+            }, 150);
+        };
         filterSelect.onchange = () => renderIcons(searchInput.value, filterSelect.value);
 
         // ── INHERITANCE TAB ─────────────────────────────────────────────────
@@ -1368,6 +1382,12 @@ modifiedFields: Set<string>;
     }
 
     onClose() {
+        if (this.searchTimeout !== null) {
+            window.clearTimeout(this.searchTimeout);
+            this.searchTimeout = null;
+        }
+        this.virtualGrid?.destroy();
+        this.virtualGrid = null;
         this.contentEl.empty();
     }
 }

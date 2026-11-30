@@ -5,9 +5,25 @@ import { IconPickerModal } from '../modals/IconPickerModal';
 import { DEFAULT_ICON_PACK_ORDER, FEATURED_ICON_PACKS } from '../../common/constants';
 import { IconPackIndex } from '../../core/IconPackIndex';
 import { IconRuleSet } from '../../core/IconRuleSet';
+import { LRUCache } from '../../common/LRUCache';
+import { VirtualizedIconGrid } from '../components/VirtualizedIconGrid';
 
 export class IconSettingSection extends SettingSection {
+    private virtualGrid: VirtualizedIconGrid<[string, string]> | null = null;
+    private searchTimeout: number | null = null;
+
+    public override dispose(): void {
+        if (this.searchTimeout !== null) {
+            window.clearTimeout(this.searchTimeout);
+            this.searchTimeout = null;
+        }
+        this.virtualGrid?.destroy();
+        this.virtualGrid = null;
+    }
+
     render(containerEl: HTMLElement): void {
+        this.dispose();
+
         // 🤖 Automation Engine Card
         const autoCard = this.settingTab.makeCard(containerEl, "🤖", "Automation engine");
         new obsidian.Setting(autoCard)
@@ -1039,43 +1055,32 @@ export class IconSettingSection extends SettingSection {
             });
 
             const lib = libCard.createDiv("cf-icon-grid");
-            const loadMoreContainer = libCard.createDiv();
-            loadMoreContainer.setCssStyles({
-                display: "flex",
-                justifyContent: "center",
-                padding: "10px 0"
-            });
+            const lowerNames = new Map(customIconList.map(([id]) => [id, id.toLowerCase()]));
+            const svgTemplateCache = new LRUCache<string, Element>(256);
 
-            let currentPackKey = "all";
-            let currentSearch = "";
-            let visibleCount = 60;
+            const getSvgTemplate = (id: string, svg: string): Element | null => {
+                const cached = svgTemplateCache.get(id);
+                if (cached) return cached;
 
-            const renderGrid = () => {
-                lib.empty();
-                loadMoreContainer.empty();
+                const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
+                const svgEl = doc.querySelector('svg');
+                if (!svgEl) return null;
+                svgEl.setCssStyles({ width: "24px", height: "24px" });
+                svgTemplateCache.set(id, svgEl);
+                return svgEl;
+            };
 
-                const packItems = packMap.get(currentPackKey) || customIconList;
-                const filtered = currentSearch
-                    ? packItems.filter(([id]) => id.toLowerCase().includes(currentSearch))
-                    : packItems;
-
-                if (filtered.length === 0) {
-                    const noMatch = lib.createDiv({ text: t("settings.no_matching_icons") });
-                    noMatch.setCssStyles({ color: "var(--text-muted)", fontStyle: "italic", padding: "10px" });
-                    return;
-                }
-
-                const batch = filtered.slice(0, visibleCount);
-                batch.forEach(([id, svg]) => {
-                    const item = lib.createDiv("cf-icon-item");
+            const virtualGrid = new VirtualizedIconGrid<[string, string]>({
+                container: lib,
+                itemSize: 44,
+                gap: 12,
+                renderItem: ([id, svg], item) => {
+                    item.addClass("cf-icon-item");
                     item.setAttribute("aria-label", id);
 
-                    const parser = new DOMParser();
-                    const doc = parser.parseFromString(svg, 'image/svg+xml');
-                    const svgEl = doc.querySelector('svg');
-                    if (svgEl) {
-                        svgEl.setCssStyles({ width: "24px", height: "24px" });
-                        item.appendChild(this.settingTab.containerEl.ownerDocument.importNode(svgEl, true));
+                    const templateSvg = getSvgTemplate(id, svg);
+                    if (templateSvg) {
+                        item.appendChild(this.settingTab.containerEl.ownerDocument.importNode(templateSvg, true));
                     }
 
                     const del = item.createEl("button", { text: "×", cls: "cf-btn-remove" });
@@ -1086,38 +1091,33 @@ export class IconSettingSection extends SettingSection {
                         await this.plugin.saveSettings();
                         this.refreshTab();
                     };
-                });
-
-                if (filtered.length > visibleCount) {
-                    const remaining = filtered.length - visibleCount;
-                    const showMoreBtn = loadMoreContainer.createEl("button", {
-                        text: t("settings.show_more_icons", { remaining })
-                    });
-                    showMoreBtn.setCssStyles({
-                        padding: "6px 16px",
-                        borderRadius: "6px",
-                        backgroundColor: "var(--interactive-accent)",
-                        color: "var(--text-on-accent)",
-                        cursor: "pointer",
-                        fontWeight: "500"
-                    });
-                    showMoreBtn.onclick = () => {
-                        visibleCount += 120;
-                        renderGrid();
-                    };
                 }
+            });
+            this.virtualGrid = virtualGrid;
+
+            let currentPackKey = "all";
+            let currentSearch = "";
+
+            const renderGrid = () => {
+                const packItems = packMap.get(currentPackKey) || customIconList;
+                const filtered = currentSearch
+                    ? packItems.filter(([id]) => lowerNames.get(id)?.includes(currentSearch))
+                    : packItems;
+                virtualGrid.setItems(filtered, t("settings.no_matching_icons"));
             };
 
             packSelect.onchange = () => {
                 currentPackKey = packSelect.value;
-                visibleCount = 60;
                 renderGrid();
             };
 
             searchInput.oninput = () => {
                 currentSearch = searchInput.value.toLowerCase().trim();
-                visibleCount = 60;
-                renderGrid();
+                if (this.searchTimeout !== null) window.clearTimeout(this.searchTimeout);
+                this.searchTimeout = window.setTimeout(() => {
+                    this.searchTimeout = null;
+                    renderGrid();
+                }, 150);
             };
 
             renderGrid();
