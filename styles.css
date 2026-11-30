@@ -645,6 +645,10 @@ body .colorful-folders-config .cf-icon-item .cf-btn-remove {
     opacity: 1;
 }
 
+.cf-icon-grid-viewport {
+    height: var(--cf-icon-grid-height, 0px);
+}
+
 .cf-icon-grid-offscreen svg,
 .cf-icon-grid-offscreen svg * {
     animation-play-state: paused !important;

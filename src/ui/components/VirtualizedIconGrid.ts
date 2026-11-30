@@ -81,6 +81,7 @@ export class VirtualizedIconGrid<T> {
     private destroyed = false;
     private resizeObserver: ResizeObserver | null = null;
     private intersectionObserver: IntersectionObserver | null = null;
+    private viewportHeightCss = '0px';
 
     constructor(options: VirtualizedIconGridOptions<T>) {
         this.container = options.container;
@@ -91,8 +92,8 @@ export class VirtualizedIconGrid<T> {
 
         this.container.empty();
         this.container.setCssStyles({ display: 'block', position: 'relative' });
-        this.viewportEl = this.container.createDiv();
-        this.viewportEl.setCssStyles({ position: 'relative', width: '100%', height: '0px' });
+        this.viewportEl = this.container.createDiv({ cls: 'cf-icon-grid-viewport' });
+        this.viewportEl.setCssStyles({ position: 'relative', width: '100%' });
 
         this.container.addEventListener('scroll', this.handleScroll, { passive: true });
 
@@ -194,7 +195,10 @@ export class VirtualizedIconGrid<T> {
         const columnsChanged = windowGeometry.columns !== this.columns;
         this.columns = windowGeometry.columns;
         const height = `${windowGeometry.totalHeight}px`;
-        if (this.viewportEl.style.height !== height) this.viewportEl.style.height = height;
+        if (this.viewportHeightCss !== height) {
+            this.viewportHeightCss = height;
+            this.viewportEl.setCssProps({ '--cf-icon-grid-height': height });
+        }
 
         if (columnsChanged) this.clearRenderedCells();
         if (this.items.length === 0) return;
