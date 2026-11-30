@@ -152,6 +152,8 @@ export class AnimatedIconService {
             target.closedIconId = iconId;
         } else if (state === 'open') {
             target.openIconId = iconId;
+        } else if (state === 'active') {
+            target.activeIconId = iconId;
         } else {
             target.iconId = iconId;
         }
@@ -234,6 +236,10 @@ export class AnimatedIconService {
                     }
                     if (style.expandedIconId && this.isAnimatedIcon(style.expandedIconId)) {
                         target.openIconId = style.expandedIconId;
+                        hasAny = true;
+                    }
+                    if (style.activeIconId && this.isAnimatedIcon(style.activeIconId)) {
+                        target.activeIconId = style.activeIconId;
                         hasAny = true;
                     }
                     if (hasAny) {

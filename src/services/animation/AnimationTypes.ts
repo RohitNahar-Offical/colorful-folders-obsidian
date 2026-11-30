@@ -2,9 +2,10 @@ export interface RegisteredAnimatedTarget {
     iconId?: string;
     closedIconId?: string;
     openIconId?: string;
+    activeIconId?: string;
 }
 
-export type AnimationPlaybackState = 'closed' | 'open' | 'both';
+export type AnimationPlaybackState = 'closed' | 'open' | 'active' | 'both';
 
 export const ANIMATED_PACK_PREFIXES = [
     'line-md-', 'linemd-', 'line-md:', 'line-md_',

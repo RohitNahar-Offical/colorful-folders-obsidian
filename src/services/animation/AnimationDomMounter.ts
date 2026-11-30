@@ -80,7 +80,11 @@ export class AnimationDomMounter {
 
             const state = liveIcon.getAttribute('data-state');
             const iconId = liveIcon.getAttribute('data-icon-id');
-            const expectedIconId = state === 'open' ? targetConfig.openIconId : (state === 'closed' ? targetConfig.closedIconId : targetConfig.iconId);
+            const expectedIconId = state === 'open'
+                ? targetConfig.openIconId
+                : (state === 'closed'
+                    ? targetConfig.closedIconId
+                    : (state === 'active' ? targetConfig.activeIconId : targetConfig.iconId));
 
             if (!expectedIconId || iconId !== expectedIconId) {
                 this._viewportManager.unobserve(liveIcon);
@@ -115,7 +119,7 @@ export class AnimationDomMounter {
             // Synchronize row classes for CSS ::before static icon suppression
             this.syncRowStateClasses(titleEl, targetConfig);
 
-            // DRY Mounting: single unified helper replacing duplicate code
+            // Folder closed/open states and file default/active states are independent.
             if (targetConfig.iconId) {
                 this.mountOrUpdateLiveIcon(titleEl, textEl, nnIconSlot, targetConfig.iconId, null, 'both', customIconColor, getRawSvg);
             } else {
@@ -125,6 +129,9 @@ export class AnimationDomMounter {
                 if (targetConfig.openIconId) {
                     this.mountOrUpdateLiveIcon(titleEl, textEl, nnIconSlot, targetConfig.openIconId, 'cf-animated-open', 'open', customIconColor, getRawSvg);
                 }
+            }
+            if (targetConfig.activeIconId) {
+                this.mountOrUpdateLiveIcon(titleEl, textEl, nnIconSlot, targetConfig.activeIconId, 'cf-animated-active-file', 'active', customIconColor, getRawSvg);
             }
         }
     }
@@ -148,8 +155,8 @@ export class AnimationDomMounter {
         textEl: HTMLElement,
         nnIconSlot: HTMLElement | null,
         iconId: string,
-        stateCls: 'cf-animated-closed' | 'cf-animated-open' | null,
-        stateAttr: 'closed' | 'open' | 'both',
+        stateCls: 'cf-animated-closed' | 'cf-animated-open' | 'cf-animated-active-file' | null,
+        stateAttr: 'closed' | 'open' | 'active' | 'both',
         customIconColor: string | undefined,
         getRawSvg: (iconId: string) => string
     ): void {
@@ -158,7 +165,9 @@ export class AnimationDomMounter {
         const template = this._templateFactory.getTemplate(iconId, rawSvg, isLooping);
         if (!template) return;
 
-        const selector = stateCls ? `.cf-live-animated-icon.${stateCls}` : `.cf-live-animated-icon:not(.cf-animated-closed):not(.cf-animated-open)`;
+        const selector = stateCls
+            ? `.cf-live-animated-icon.${stateCls}`
+            : `.cf-live-animated-icon:not(.cf-animated-closed):not(.cf-animated-open):not(.cf-animated-active-file)`;
         const existingIcon = titleEl.querySelector<HTMLElement>(selector);
 
         if (!existingIcon) {
@@ -179,8 +188,8 @@ export class AnimationDomMounter {
         nnIconSlot: HTMLElement | null,
         template: HTMLElement,
         iconId: string,
-        stateCls: 'cf-animated-closed' | 'cf-animated-open' | null,
-        stateAttr: 'closed' | 'open' | 'both',
+        stateCls: 'cf-animated-closed' | 'cf-animated-open' | 'cf-animated-active-file' | null,
+        stateAttr: 'closed' | 'open' | 'active' | 'both',
         customIconColor: string | undefined
     ): void {
         const cloned = template.cloneNode(true) as HTMLElement & { _cfWasOffscreen?: boolean };
