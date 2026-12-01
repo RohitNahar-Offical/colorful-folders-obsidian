@@ -222,14 +222,16 @@ export class AnimationTemplateFactory {
             const pauseSec = 1.2 / speed;
             const cycleDurSec = Math.max(0.8 / speed, maxEndSec) + pauseSec;
             const padId = 'cf_loop_pad';
-            const pad = svg.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'animate');
-            pad.setAttribute('id', padId);
-            pad.setAttribute('attributeName', 'opacity');
-            pad.setAttribute('from', '1');
-            pad.setAttribute('to', '1');
-            pad.setAttribute('dur', this.formatSmilTimeSec(cycleDurSec));
-            pad.setAttribute('begin', `0s;${padId}.end`);
-            svg.appendChild(pad);
+            svg.createSvg('animate', {
+                attr: {
+                    id: padId,
+                    attributeName: 'opacity',
+                    from: '1',
+                    to: '1',
+                    dur: this.formatSmilTimeSec(cycleDurSec),
+                    begin: `0s;${padId}.end`,
+                },
+            });
 
             for (let i = 0; i < pacedCandidates.length; i++) {
                 const { anim, offsetSec } = pacedCandidates[i];
