@@ -1173,7 +1173,7 @@ body.cf-show-hidden .nav-files-container .tree-item.cf-hidden:hover {
 }
 
 .cf-dm-grid {
-    align-items: start;
+    align-items: stretch;
 }
 
 .cf-ap-grid {
@@ -1185,6 +1185,11 @@ body.cf-show-hidden .nav-files-container .tree-item.cf-hidden:hover {
     flex-direction: column;
     gap: 12px;
     min-width: 0;
+    height: 100%;
+}
+
+.cf-dm-col > .cf-dm-card:last-child {
+    flex: 1;
 }
 
 .cf-dm-card,
@@ -1371,10 +1376,96 @@ body.cf-show-hidden .nav-files-container .tree-item.cf-hidden:hover {
 
 /* Shared Compact Sliders */
 .cf-dm-pair-row,
+.cf-dm-pair-row {
+    align-items: start;
+}
+
+.cf-dm-pair-row .cf-ap-slider-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 38px;
+    grid-template-rows: auto auto;
+    align-items: center;
+    row-gap: 6px;
+    column-gap: 8px;
+}
+
+.cf-dm-pair-row .cf-ap-slider-head {
+    display: contents;
+}
+
+.cf-dm-pair-row .cf-ap-slider-icon {
+    grid-column: 1 / -1;
+    grid-row: 1;
+}
+
+.cf-dm-pair-row .cf-ap-slider-name {
+    font-size: 0.82em;
+    font-weight: 500;
+    color: var(--text-normal);
+}
+
+.cf-dm-pair-row .cf-ap-range {
+    grid-column: 1;
+    grid-row: 2;
+    min-width: 0;
+    width: 100%;
+}
+
+.cf-dm-pair-row .cf-ap-slider-val {
+    grid-column: 2;
+    grid-row: 2;
+    text-align: right;
+    line-height: 1;
+    font-size: 0.78em;
+}
+
 .cf-ap-slider-pair {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 12px;
+}
+
+.cf-dm-pair-row {
+    align-items: start;
+}
+
+.cf-dm-pair-row .cf-ap-slider-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 38px;
+    grid-template-rows: auto auto;
+    align-items: center;
+    row-gap: 6px;
+    column-gap: 8px;
+}
+
+.cf-dm-pair-row .cf-ap-slider-head {
+    display: contents;
+}
+
+.cf-dm-pair-row .cf-ap-slider-icon {
+    grid-column: 1 / -1;
+    grid-row: 1;
+}
+
+.cf-dm-pair-row .cf-ap-slider-name {
+    font-size: 0.82em;
+    font-weight: 500;
+    color: var(--text-normal);
+}
+
+.cf-dm-pair-row .cf-ap-range {
+    grid-column: 1;
+    grid-row: 2;
+    min-width: 0;
+    width: 100%;
+}
+
+.cf-dm-pair-row .cf-ap-slider-val {
+    grid-column: 2;
+    grid-row: 2;
+    text-align: right;
+    line-height: 1;
+    font-size: 0.78em;
 }
 
 .cf-ap-slider-pair {
@@ -1868,7 +1959,7 @@ body.cf-show-hidden .nav-files-container .tree-item.cf-hidden:hover {
 }
 
 .cf-dm-grid {
-    align-items: start;
+    align-items: stretch;
 }
 
 .cf-ap-grid {
@@ -1880,6 +1971,11 @@ body.cf-show-hidden .nav-files-container .tree-item.cf-hidden:hover {
     flex-direction: column;
     gap: 12px;
     min-width: 0;
+    height: 100%;
+}
+
+.cf-dm-col > .cf-dm-card:last-child {
+    flex: 1;
 }
 
 .cf-dm-card,
@@ -2066,10 +2162,96 @@ body.cf-show-hidden .nav-files-container .tree-item.cf-hidden:hover {
 
 /* Shared Compact Sliders */
 .cf-dm-pair-row,
+.cf-dm-pair-row {
+    align-items: start;
+}
+
+.cf-dm-pair-row .cf-ap-slider-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 38px;
+    grid-template-rows: auto auto;
+    align-items: center;
+    row-gap: 6px;
+    column-gap: 8px;
+}
+
+.cf-dm-pair-row .cf-ap-slider-head {
+    display: contents;
+}
+
+.cf-dm-pair-row .cf-ap-slider-icon {
+    grid-column: 1 / -1;
+    grid-row: 1;
+}
+
+.cf-dm-pair-row .cf-ap-slider-name {
+    font-size: 0.82em;
+    font-weight: 500;
+    color: var(--text-normal);
+}
+
+.cf-dm-pair-row .cf-ap-range {
+    grid-column: 1;
+    grid-row: 2;
+    min-width: 0;
+    width: 100%;
+}
+
+.cf-dm-pair-row .cf-ap-slider-val {
+    grid-column: 2;
+    grid-row: 2;
+    text-align: right;
+    line-height: 1;
+    font-size: 0.78em;
+}
+
 .cf-ap-slider-pair {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 12px;
+}
+
+.cf-dm-pair-row {
+    align-items: start;
+}
+
+.cf-dm-pair-row .cf-ap-slider-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 38px;
+    grid-template-rows: auto auto;
+    align-items: center;
+    row-gap: 6px;
+    column-gap: 8px;
+}
+
+.cf-dm-pair-row .cf-ap-slider-head {
+    display: contents;
+}
+
+.cf-dm-pair-row .cf-ap-slider-icon {
+    grid-column: 1 / -1;
+    grid-row: 1;
+}
+
+.cf-dm-pair-row .cf-ap-slider-name {
+    font-size: 0.82em;
+    font-weight: 500;
+    color: var(--text-normal);
+}
+
+.cf-dm-pair-row .cf-ap-range {
+    grid-column: 1;
+    grid-row: 2;
+    min-width: 0;
+    width: 100%;
+}
+
+.cf-dm-pair-row .cf-ap-slider-val {
+    grid-column: 2;
+    grid-row: 2;
+    text-align: right;
+    line-height: 1;
+    font-size: 0.78em;
 }
 
 .cf-ap-slider-pair {

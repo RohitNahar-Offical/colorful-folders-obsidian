@@ -26,6 +26,7 @@ export class DividerModal extends BaseCfModal {
         description: string;
         paddingLeft: number;
         paddingRight: number;
+        lineThickness: number;
     };
     originalStyle: FolderStyle | string | undefined;
     isSaved = false;
@@ -64,7 +65,8 @@ export class DividerModal extends BaseCfModal {
             pillColor: existingStyle.dividerPillColor || "",
             description: existingStyle.dividerDescription || "",
             paddingLeft: existingStyle.dividerLinePaddingLeft ?? this.plugin.settings.dividerLinePaddingLeft ?? 8,
-            paddingRight: existingStyle.dividerLinePaddingRight ?? this.plugin.settings.dividerLinePaddingRight ?? 8
+            paddingRight: existingStyle.dividerLinePaddingRight ?? this.plugin.settings.dividerLinePaddingRight ?? 8,
+            lineThickness: existingStyle.dividerThickness ?? this.plugin.settings.dividerThickness ?? 1.5
         };
     }
 
@@ -217,32 +219,13 @@ export class DividerModal extends BaseCfModal {
             }).open();
         };
 
-        /* ── Right Card 1: Divider Color ── */
-        const colorCard = rightCol.createDiv({ cls: "cf-dm-card" });
-        colorCard.createEl("h4", { text: t("section.divider_color"), cls: "cf-dm-card-title" });
-        const cpCont = colorCard.createDiv({ cls: "cf-dm-vcp-host" });
-        createVisualColorPicker(cpCont, this.config.color, (hex) => {
-            this.config.color = hex;
-            this._headerIconWrap.setCssStyles({ backgroundColor: hex });
-            this._refreshLivePreviewColorsOnly();
-            this._liveSync();
-        }, { showAlpha: false, skipInitialChange: true });
+        /* ── Left Card 3: Line Style, Thickness & Spacing (fills bottom-left space) ── */
+        const lineCard = leftCol.createDiv({ cls: "cf-dm-card" });
+        lineCard.createEl("h4", { text: t("modal.divider.line_style"), cls: "cf-dm-card-title" });
 
-        /* ── Right Card 2: Style & Shape ── */
-        const styleCard = rightCol.createDiv({ cls: "cf-dm-card" });
-        styleCard.createEl("h4", { text: t("section.style_and_shape"), cls: "cf-dm-card-title" });
+        const lineTopPair = lineCard.createDiv({ cls: "cf-dm-pair-row" });
 
-        const pairRow = styleCard.createDiv({ cls: "cf-dm-pair-row" });
-
-        const pillField = pairRow.createDiv({ cls: "cf-dm-field" });
-        pillField.createDiv({ text: t("modal.divider.pill_mode"), cls: "cf-dm-label" });
-        const pillDrop = new obsidian.DropdownComponent(pillField);
-        pillDrop.selectEl.addClass("cf-dm-select");
-        pillDrop.addOption("on", t("common.on"))
-            .addOption("off", t("common.off"))
-            .setValue(this.config.pillMode);
-
-        const lineField = pairRow.createDiv({ cls: "cf-dm-field" });
+        const lineField = lineTopPair.createDiv({ cls: "cf-dm-field" });
         lineField.createDiv({ text: t("modal.divider.line_style"), cls: "cf-dm-label" });
         const lineDrop = new obsidian.DropdownComponent(lineField);
         lineDrop.selectEl.addClass("cf-dm-select");
@@ -259,6 +242,68 @@ export class DividerModal extends BaseCfModal {
                 this._refreshLivePreview();
                 this._liveSync();
             });
+
+        this.createCompactSlider(lineTopPair, {
+            label: "Line thickness",
+            min: 0.5,
+            max: 6,
+            step: 0.5,
+            value: this.config.lineThickness,
+            unit: "px",
+            onChange: (val) => {
+                this.config.lineThickness = val;
+                this._refreshLivePreview();
+                this._liveSync();
+            }
+        });
+
+        /* Side-by-side Left / Right line gaps */
+        const gapPair = lineCard.createDiv({ cls: "cf-dm-pair-row" });
+        this.createCompactSlider(gapPair, {
+            label: t("modal.divider.line_gap_left"),
+            min: -10,
+            max: 40,
+            value: this.config.paddingLeft,
+            unit: "px",
+            onChange: (val) => {
+                this.config.paddingLeft = val;
+                this._refreshLivePreview();
+                this._liveSync();
+            }
+        });
+        this.createCompactSlider(gapPair, {
+            label: t("modal.divider.line_gap_right"),
+            min: -10,
+            max: 40,
+            value: this.config.paddingRight,
+            unit: "px",
+            onChange: (val) => {
+                this.config.paddingRight = val;
+                this._refreshLivePreview();
+                this._liveSync();
+            }
+        });
+
+        /* ── Right Card 1: Divider Color ── */
+        const colorCard = rightCol.createDiv({ cls: "cf-dm-card" });
+        colorCard.createEl("h4", { text: t("section.divider_color"), cls: "cf-dm-card-title" });
+        const cpCont = colorCard.createDiv({ cls: "cf-dm-vcp-host" });
+        createVisualColorPicker(cpCont, this.config.color, (hex) => {
+            this.config.color = hex;
+            this._headerIconWrap.setCssStyles({ backgroundColor: hex });
+            this._refreshLivePreviewColorsOnly();
+            this._liveSync();
+        }, { showAlpha: false, skipInitialChange: true });
+
+        /* ── Right Card 2: Style & Shape ── */
+        const styleCard = rightCol.createDiv({ cls: "cf-dm-card" });
+        styleCard.createEl("h4", { text: t("section.style_and_shape"), cls: "cf-dm-card-title" });
+
+        /* Pill Mode Toggle Switch */
+        const pillToggleRow = styleCard.createDiv({ cls: "cf-dm-toggle-row" });
+        pillToggleRow.createDiv({ text: t("modal.divider.pill_mode"), cls: "cf-dm-label" });
+        const pillToggle = new obsidian.ToggleComponent(pillToggleRow);
+        pillToggle.setValue(this.config.pillMode === "on");
 
         /* Pill background color row (shown when Pill mode === 'on') */
         const pillBgWrap = styleCard.createDiv({ cls: "cf-dm-field" });
@@ -318,40 +363,12 @@ export class DividerModal extends BaseCfModal {
             this._liveSync();
         });
 
-        pillDrop.onChange(v => {
-            this.config.pillMode = v as 'on' | 'off';
-            const isOn = this.config.pillMode === "on";
+        pillToggle.onChange(isOn => {
+            this.config.pillMode = isOn ? "on" : "off";
             pillBgWrap.setCssStyles({ display: isOn ? "flex" : "none" });
             glassRow.setCssStyles({ display: isOn ? "flex" : "none" });
             this._refreshLivePreview();
             this._liveSync();
-        });
-
-        /* Side-by-side Left / Right line gaps */
-        const gapPair = styleCard.createDiv({ cls: "cf-dm-pair-row" });
-        this.createCompactSlider(gapPair, {
-            label: t("modal.divider.line_gap_left"),
-            min: -10,
-            max: 40,
-            value: this.config.paddingLeft,
-            unit: "px",
-            onChange: (val) => {
-                this.config.paddingLeft = val;
-                this._refreshLivePreview();
-                this._liveSync();
-            }
-        });
-        this.createCompactSlider(gapPair, {
-            label: t("modal.divider.line_gap_right"),
-            min: -10,
-            max: 40,
-            value: this.config.paddingRight,
-            unit: "px",
-            onChange: (val) => {
-                this.config.paddingRight = val;
-                this._refreshLivePreview();
-                this._liveSync();
-            }
         });
 
         /* ── Footer ── */
@@ -381,6 +398,7 @@ export class DividerModal extends BaseCfModal {
             delete styleObj.dividerIconPosition;
             delete styleObj.dividerPillMode;
             delete styleObj.dividerDescription;
+            delete styleObj.dividerThickness;
 
             this.plugin.settings.customFolderColors[this.path] = styleObj;
             await this.plugin.saveSettings();
@@ -422,6 +440,7 @@ export class DividerModal extends BaseCfModal {
         baseObj.dividerDescription = this.config.description;
         baseObj.dividerLinePaddingLeft = this.config.paddingLeft;
         baseObj.dividerLinePaddingRight = this.config.paddingRight;
+        baseObj.dividerThickness = this.config.lineThickness;
         baseObj.hasDivider = true;
         return baseObj;
     }
@@ -456,6 +475,7 @@ export class DividerModal extends BaseCfModal {
             const leftLine = bar.createDiv({ cls: "cf-dm-preview-line" });
             leftLine.setCssStyles({
                 borderTopStyle: effectiveLineStyle,
+                borderTopWidth: `${this.config.lineThickness}px`,
                 marginRight: `${Math.max(0, this.config.paddingLeft)}px`
             });
         }
@@ -487,6 +507,7 @@ export class DividerModal extends BaseCfModal {
             const rightLine = bar.createDiv({ cls: "cf-dm-preview-line" });
             rightLine.setCssStyles({
                 borderTopStyle: effectiveLineStyle,
+                borderTopWidth: `${this.config.lineThickness}px`,
                 marginLeft: `${Math.max(0, this.config.paddingRight)}px`
             });
         }

@@ -34,7 +34,7 @@ export class DividerManager {
     // --- Divider Node Factory ---
 
     public buildDividerNode(path: string, conf: FolderStyle, doc: Document): HTMLElement {
-        const dividerThickness = this.plugin.settings.dividerThickness || 1.5;
+        const dividerThickness = conf.dividerThickness || this.plugin.settings.dividerThickness || 1.5;
         const globalLineStyle = this.plugin.settings.dividerLineStyle || 'solid';
 
         const div = doc.createElementNS('http://www.w3.org/1999/xhtml', 'div');

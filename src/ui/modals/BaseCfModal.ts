@@ -92,7 +92,9 @@ export abstract class BaseCfModal extends obsidian.Modal {
         input.setAttribute('aria-label', opts.label);
 
         input.addEventListener('input', () => {
-            const val = parseInt(input.value, 10);
+            const val = opts.step !== undefined && opts.step % 1 !== 0
+                ? parseFloat(input.value)
+                : parseInt(input.value, 10);
             valueEl.setText(`${val}${unit}`);
             opts.onChange(val);
         });
