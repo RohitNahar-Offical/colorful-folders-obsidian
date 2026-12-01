@@ -1431,6 +1431,9 @@ body.cf-show-hidden .nav-files-container .tree-item.cf-hidden:hover {
 }
 
 .cf-dm-pair-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
     align-items: start;
 }
 
@@ -2095,8 +2098,6 @@ body.cf-show-hidden .nav-files-container .tree-item.cf-hidden:hover {
     box-sizing: border-box;
 }
 
-/* Shared Compact Sliders */
-.cf-dm-pair-row,
 /* Divider Modal */
 .cf-dm-header {
     padding: 14px 18px 12px;
