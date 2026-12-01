@@ -172,7 +172,7 @@ Facade orchestrator coordinating live animated SVG icon mounting, lifecycle hook
   - `mountOrUpdateLiveIcon(titleEl: HTMLElement, targetRow: HTMLElement, iconId: string, isFolder: boolean, isClosedFolder: boolean): void`: Unified DRY mounting function reconciling live DOM nodes.
   - `clearAllLiveIcons(): void`: Detaches all `.cf-live-animated-icon` elements and strips state classes.
 - **`AnimationTypes` (`AnimationTypes.ts`)**:
-  - `ANIMATED_PACK_PREFIXES`: Canonical tuple of supported animated icon prefixes (`line-md-`, `meteocons-`, `generative-`, `useanimations-`).
+  - `ANIMATED_PACK_PREFIXES`: Canonical tuple of supported animated icon prefixes (`line-md-`, `meteocons-`, `generative-`).
   - `ANIMATION_SELECTORS`: Consolidated CSS selectors (`NAV_ROW`, `TARGET_ROW_IS`, `NAV_TEXT`, `NN_ICON_SLOT`, `LIVE_ICON`, `CLOSED_LIVE_ICON`, `OPEN_LIVE_ICON`).
   - `RegisteredAnimatedTarget`: Interface defining mapped animation targets (`iconId`, `closedIconId`, `openIconId`).
 

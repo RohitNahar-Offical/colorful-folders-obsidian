@@ -165,6 +165,7 @@ export const DEFAULT_SETTINGS: ColorfulFoldersSettings = {
     folderBorderRadius: 10,
     enableStaircaseHack: false,
     animationSpeed: 1,
+    animatedIconPlaybackMode: "play-once-on-scroll",
     aiProvider: "ollama",
     aiApiKey: "",
     aiCustomEndpoint: "",
@@ -348,7 +349,6 @@ export const FEATURED_ICON_PACKS: FeaturedIconPack[] = [
     { name: "✨ Line icons (Animated)", desc: "1,200+ smooth animated SVG icons from Iconify.", url: "https://raw.githubusercontent.com/iconify/icon-sets/master/json/line-md.json", prefix: "line-md", packId: "line-md", label: "Line icons (Animated) (line-md-)" },
     { name: "🌦️ Meteocons (Animated)", desc: "440+ smooth animated weather & atmosphere SVG icons.", url: "https://raw.githubusercontent.com/iconify/icon-sets/master/json/meteocons.json", prefix: "meteocons", packId: "meteocons", label: "Meteocons (Animated)" },
     { name: "✨ Generative UI (Animated)", desc: "1,160+ smooth SMIL animated UI icons by LottieFiles.", url: "https://raw.githubusercontent.com/RohitNahar-Offical/colorful-folders-obsidian/main/icons/generative.json", prefix: "generative", packId: "generative", label: "Generative UI (Animated)" },
-    { name: "✨ useAnimations (Animated)", desc: "300+ animated micro-interaction icons from useAnimations.", url: "https://useanimations.com/icons.json", prefix: "useanimations", packId: "useanimations", label: "useAnimations (Animated)" },
     { name: "✨ Remix icons", desc: "Clean and neutral design system.", url: "https://raw.githubusercontent.com/iconify/icon-sets/master/json/ri.json", prefix: "ri", packId: "remix", label: "Remix Icons (ri-)" },
     { name: "🪶 Feather icons", desc: "Simply beautiful open source icons.", url: "https://raw.githubusercontent.com/iconify/icon-sets/master/json/feather.json", prefix: "feather", packId: "feather", label: "Feather Icons" },
     { name: "📐 Tabler icons", desc: "Over 4000+ well-crafted icons.", url: "https://raw.githubusercontent.com/iconify/icon-sets/master/json/tabler.json", prefix: "tabler", packId: "tabler", label: "Tabler Icons (tb-)" },
@@ -388,7 +388,7 @@ export const PACK_PRIORITY: Record<string, number> = {
 };
 
 export const PACK_PREFIXES: string[] = [
-    'custom', 'line-md', 'linemd', 'meteocons', 'generative', 'useanimations', 'ua', 'simple-icons', 'simple', 'lucide', 'feather',
+    'custom', 'line-md', 'linemd', 'meteocons', 'generative', 'simple-icons', 'simple', 'lucide', 'feather',
     'fa', 'fas', 'far', 'fab', 'fontawesome', 'ri', 'remix',
     'tb', 'tabler', 'mdi', 'material', 'oct', 'octicons', 'bi', 'bootstrap', 'bx', 'boxicons', 'ra', 'rpg-awesome'
 ];

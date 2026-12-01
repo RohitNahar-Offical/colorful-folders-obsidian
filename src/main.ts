@@ -1482,7 +1482,7 @@ export default class ColorfulFoldersPlugin
         return true;
       } else if (data && typeof data === 'object' && Array.isArray(data.icons)) {
         const rawPrefix = typeof data.prefix === 'string' ? data.prefix : prefix;
-        const packPrefix = rawPrefix.replace(/[^a-z0-9-_]/gi, '') || 'useanimations';
+        const packPrefix = rawPrefix.replace(/[^a-z0-9-_]/gi, '') || prefix || 'custom';
         const items = data.icons as Array<{ id?: string; name?: string; svg?: string[] }>;
         for (const item of items) {
           const name = (item.id || item.name || '').replace(/[^a-z0-9-_]/gi, '');

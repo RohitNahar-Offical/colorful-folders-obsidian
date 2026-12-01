@@ -230,12 +230,27 @@ export class IconSettingSection extends SettingSection {
                     await this.plugin.saveSettings();
                 }));
 
-        // 🎬 Animated Icon Playback Speed Card
-        const animCard = this.settingTab.makeCard(containerEl, "🎬", "Animated icon playback speed");
+        // 🎬 Animated Icon Playback Card
+        const animCard = this.settingTab.makeCard(containerEl, "🎬", "Animated icon playback");
         const animDesc = animCard.createEl('p', {
-            text: "Scale animation timers proportionally across all animated icons in the File Explorer and Notebook Navigator."
+            text: "Control playback behavior and animation speed across all animated icons in the File Explorer and Notebook Navigator."
         });
         animDesc.setCssStyles({ fontSize: "0.85em", color: "var(--text-muted)", marginBottom: "12px" });
+
+        new obsidian.Setting(animCard)
+            .setName("Playback mode")
+            .setDesc("Choose whether animated icons loop continuously or play once and replay when scrolled back into view.")
+            .addDropdown(dropdown =>
+                dropdown
+                    .addOption("play-once-on-scroll", "Play once & replay on scroll")
+                    .addOption("continuous", "Continuous loop")
+                    .setValue(this.plugin.settings.animatedIconPlaybackMode ?? "play-once-on-scroll")
+                    .onChange(async (value) => {
+                        this.plugin.settings.animatedIconPlaybackMode = value === "continuous" ? "continuous" : "play-once-on-scroll";
+                        await this.plugin.saveSettings();
+                        this.plugin.animatedIconService?.syncSettings();
+                    })
+            );
 
         new obsidian.Setting(animCard)
             .setName("Animation speed")

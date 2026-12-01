@@ -2,7 +2,7 @@ import { safeEscape } from '../../common/utils';
 import { AnimationClassifier } from './AnimationClassifier';
 import { AnimationTemplateFactory } from './AnimationTemplateFactory';
 import { AnimationViewportManager } from './AnimationViewportManager';
-import { ANIMATION_SELECTORS, RegisteredAnimatedTarget } from './AnimationTypes';
+import { AnimatedIconPlaybackMode, ANIMATION_SELECTORS, RegisteredAnimatedTarget } from './AnimationTypes';
 
 /**
  * Handles DOM mounting, reconciliation, and cleanup of live animated icons.
@@ -50,7 +50,9 @@ export class AnimationDomMounter {
         customFolderColors: Record<string, unknown>,
         customIcons: Record<string, unknown>,
         getRawSvg: (iconId: string) => string,
-        scoped = false
+        scoped = false,
+        playbackMode: AnimatedIconPlaybackMode = 'play-once-on-scroll',
+        forceRemount = false
     ): void {
         if (containers.length === 0 || animatedTargetsMap.size === 0) return;
 
@@ -62,9 +64,9 @@ export class AnimationDomMounter {
 
             // 2. Mount or update active animated icons for each target
             if (scoped) {
-                this.mountScopedTargets(container, animatedTargetsMap, customFolderColors, customIcons, getRawSvg);
+                this.mountScopedTargets(container, animatedTargetsMap, customFolderColors, customIcons, getRawSvg, playbackMode, forceRemount);
             } else {
-                this.mountActiveTargets(container, animatedTargetsMap, customFolderColors, customIcons, getRawSvg);
+                this.mountActiveTargets(container, animatedTargetsMap, customFolderColors, customIcons, getRawSvg, playbackMode, forceRemount);
             }
         }
     }
@@ -104,7 +106,9 @@ export class AnimationDomMounter {
         targetsMap: Map<string, RegisteredAnimatedTarget>,
         customFolderColors: Record<string, unknown>,
         customIcons: Record<string, unknown>,
-        getRawSvg: (iconId: string) => string
+        getRawSvg: (iconId: string) => string,
+        playbackMode: AnimatedIconPlaybackMode,
+        forceRemount: boolean
     ): void {
         for (const [targetPath, targetConfig] of targetsMap.entries()) {
             const safePath = safeEscape(targetPath);
@@ -112,7 +116,7 @@ export class AnimationDomMounter {
                 `${ANIMATION_SELECTORS.TARGET_ROW_IS}[data-path="${safePath}"]`
             );
             if (titleEl) {
-                this.mountTarget(titleEl, targetPath, targetConfig, customFolderColors, customIcons, getRawSvg);
+                this.mountTarget(titleEl, targetPath, targetConfig, customFolderColors, customIcons, getRawSvg, playbackMode, forceRemount);
             }
         }
     }
@@ -122,7 +126,9 @@ export class AnimationDomMounter {
         targetsMap: Map<string, RegisteredAnimatedTarget>,
         customFolderColors: Record<string, unknown>,
         customIcons: Record<string, unknown>,
-        getRawSvg: (iconId: string) => string
+        getRawSvg: (iconId: string) => string,
+        playbackMode: AnimatedIconPlaybackMode,
+        forceRemount: boolean
     ): void {
         const rows: HTMLElement[] = [];
         if (scope.matches(ANIMATION_SELECTORS.TARGET_ROW_IS) && scope.hasAttribute('data-path')) {
@@ -136,7 +142,7 @@ export class AnimationDomMounter {
             const targetPath = titleEl.getAttribute('data-path');
             const targetConfig = targetPath ? targetsMap.get(targetPath) : undefined;
             if (targetPath && targetConfig) {
-                this.mountTarget(titleEl, targetPath, targetConfig, customFolderColors, customIcons, getRawSvg);
+                this.mountTarget(titleEl, targetPath, targetConfig, customFolderColors, customIcons, getRawSvg, playbackMode, forceRemount);
             }
         }
     }
@@ -147,7 +153,9 @@ export class AnimationDomMounter {
         targetConfig: RegisteredAnimatedTarget,
         customFolderColors: Record<string, unknown>,
         customIcons: Record<string, unknown>,
-        getRawSvg: (iconId: string) => string
+        getRawSvg: (iconId: string) => string,
+        playbackMode: AnimatedIconPlaybackMode,
+        forceRemount: boolean
     ): void {
         const textEl = titleEl.querySelector<HTMLElement>(ANIMATION_SELECTORS.NAV_TEXT);
         if (!textEl) return;
@@ -163,17 +171,17 @@ export class AnimationDomMounter {
 
         // Folder closed/open states and file default/active states are independent.
         if (targetConfig.iconId) {
-            this.mountOrUpdateLiveIcon(titleEl, textEl, nnIconSlot, targetConfig.iconId, null, 'both', customIconColor, getRawSvg);
+            this.mountOrUpdateLiveIcon(titleEl, textEl, nnIconSlot, targetConfig.iconId, null, 'both', customIconColor, getRawSvg, playbackMode, forceRemount);
         } else {
             if (targetConfig.closedIconId) {
-                this.mountOrUpdateLiveIcon(titleEl, textEl, nnIconSlot, targetConfig.closedIconId, 'cf-animated-closed', 'closed', customIconColor, getRawSvg);
+                this.mountOrUpdateLiveIcon(titleEl, textEl, nnIconSlot, targetConfig.closedIconId, 'cf-animated-closed', 'closed', customIconColor, getRawSvg, playbackMode, forceRemount);
             }
             if (targetConfig.openIconId) {
-                this.mountOrUpdateLiveIcon(titleEl, textEl, nnIconSlot, targetConfig.openIconId, 'cf-animated-open', 'open', customIconColor, getRawSvg);
+                this.mountOrUpdateLiveIcon(titleEl, textEl, nnIconSlot, targetConfig.openIconId, 'cf-animated-open', 'open', customIconColor, getRawSvg, playbackMode, forceRemount);
             }
         }
         if (targetConfig.activeIconId) {
-            this.mountOrUpdateLiveIcon(titleEl, textEl, nnIconSlot, targetConfig.activeIconId, 'cf-animated-active-file', 'active', customIconColor, getRawSvg);
+            this.mountOrUpdateLiveIcon(titleEl, textEl, nnIconSlot, targetConfig.activeIconId, 'cf-animated-active-file', 'active', customIconColor, getRawSvg, playbackMode, forceRemount);
         }
     }
 
@@ -199,11 +207,13 @@ export class AnimationDomMounter {
         stateCls: 'cf-animated-closed' | 'cf-animated-open' | 'cf-animated-active-file' | null,
         stateAttr: 'closed' | 'open' | 'active' | 'both',
         customIconColor: string | undefined,
-        getRawSvg: (iconId: string) => string
+        getRawSvg: (iconId: string) => string,
+        playbackMode: AnimatedIconPlaybackMode,
+        forceRemount: boolean
     ): void {
         const rawSvg = getRawSvg(iconId);
-        const isLooping = this._classifier.isLoopingAnimatedIcon(iconId, rawSvg);
-        const template = this._templateFactory.getTemplate(iconId, rawSvg, isLooping);
+        const isLooping = playbackMode === 'continuous' || this._classifier.isLoopingAnimatedIcon(iconId, rawSvg);
+        const template = this._templateFactory.getTemplate(iconId, rawSvg, isLooping, playbackMode);
         if (!template) return;
 
         const selector = stateCls
@@ -213,7 +223,7 @@ export class AnimationDomMounter {
 
         if (!existingIcon) {
             this.insertNewLiveIcon(titleEl, textEl, nnIconSlot, template, iconId, stateCls, stateAttr, customIconColor);
-        } else if (existingIcon.getAttribute('data-icon-id') !== iconId) {
+        } else if (forceRemount || existingIcon.getAttribute('data-icon-id') !== iconId) {
             this._viewportManager.unobserve(existingIcon);
             existingIcon.remove();
             this.insertNewLiveIcon(titleEl, textEl, nnIconSlot, template, iconId, stateCls, stateAttr, customIconColor);

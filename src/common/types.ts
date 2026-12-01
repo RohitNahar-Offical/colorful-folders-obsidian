@@ -145,6 +145,7 @@ export interface ColorfulFoldersSettings {
     heatmapData?: Record<string, number>;
 
     animationSpeed: number;
+    animatedIconPlaybackMode?: AnimatedIconPlaybackMode;
 
     aiProvider: 'ollama' | 'custom';
     aiApiKey: string;
@@ -161,12 +162,16 @@ export interface ColorfulFoldersSettings {
 }
 
 
+export type AnimatedIconPlaybackMode = 'continuous' | 'play-once-on-scroll';
+
 export interface IconAnimationSettings {
     animationSpeed: number; // 0.5 (Slow), 1 (Normal), 1.5 (Fast), 2 (Snappy)
+    animatedIconPlaybackMode?: AnimatedIconPlaybackMode;
 }
 
 export const DEFAULT_ANIMATION_SETTINGS: IconAnimationSettings = {
     animationSpeed: 1,
+    animatedIconPlaybackMode: 'play-once-on-scroll',
 };
 
 export interface AutoIconData {

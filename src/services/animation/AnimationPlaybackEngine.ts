@@ -1,6 +1,6 @@
 import { AnimationClassifier } from './AnimationClassifier';
 import { AnimationTemplateFactory } from './AnimationTemplateFactory';
-import { ANIMATION_SELECTORS } from './AnimationTypes';
+import { AnimatedIconPlaybackMode, ANIMATION_SELECTORS } from './AnimationTypes';
 
 /**
  * Handles animation replay, delegated click events, and playback dispatching.
@@ -10,15 +10,18 @@ export class AnimationPlaybackEngine {
     private _classifier: AnimationClassifier;
     private _templateFactory: AnimationTemplateFactory;
     private _getRawSvg: (iconId: string) => string;
+    private _getPlaybackMode: () => AnimatedIconPlaybackMode;
 
     constructor(
         classifier: AnimationClassifier,
         templateFactory: AnimationTemplateFactory,
-        getRawSvg?: (iconId: string) => string
+        getRawSvg?: (iconId: string) => string,
+        getPlaybackMode?: () => AnimatedIconPlaybackMode
     ) {
         this._classifier = classifier;
         this._templateFactory = templateFactory;
         this._getRawSvg = getRawSvg || (() => '');
+        this._getPlaybackMode = getPlaybackMode || (() => 'play-once-on-scroll');
     }
 
     /**
@@ -75,7 +78,8 @@ export class AnimationPlaybackEngine {
 
         // Strategy 2: SMIL animations (line-md, generative, meteocons, etc.)
         if (this._classifier.isSmilAnimated(iconId, raw)) {
-            const template = this._templateFactory.getTemplate(iconId, raw, isLooping);
+            const mode = this._getPlaybackMode();
+            const template = this._templateFactory.getTemplate(iconId, raw, isLooping || mode === 'continuous', mode);
             if (template) {
                 const freshSvg = (template.querySelector('svg')?.cloneNode(true) || null) as SVGElement | null;
                 const oldSvg = el.querySelector('svg');

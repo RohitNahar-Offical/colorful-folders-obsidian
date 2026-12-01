@@ -2,8 +2,10 @@
 
 ## 🚀 5.1.1 — Faster Icon Picker, Smoother Scrolling & Active Icon Fixes
 
+* **🎬 Animated Icon Playback Modes:**
+  * Added **Playback mode** in **Settings > Icon Settings** with two options: **Play once & replay on scroll** (default) and **Continuous loop**.
 * **⚡ Faster Settings & Icon Picker:**
-  * Opening the icon picker and browsing thousands of icons is now much faster and smoother, with icons neatly spaced across the full width of the grid.
+  * Opening the icon picker and browsing thousands of icons is now much faster and smoother, with icons neatly spaced across the full width of the grid *(thanks to **RainyGlass** for the virtualized list contribution)*.
   * Searching for icons feels snappier, and off-screen animated icons pause automatically to save battery and CPU.
   * Settings tabs now load only when you open them, so the settings window opens faster.
 * **🎨 Faster Folder & File Styling:**
@@ -15,9 +17,8 @@
   * Redesigned the **Section Divider** and **Appearance** modals with cleaner two-column layouts, improved slider alignment, a new divider **Line thickness** slider, and a toggleable **Pill mode** switch.
 * **⚡ Faster Factory Reset:**
   * Fixed a bug where factory reset took too long by clearing icon packs in parallel and restoring baseline packs in the background.
-* **📦 Built-in & Featured Icon Packs:**
-  * Comes with **Simple Icons** and **Tabler Icons** ready to use out of the box.
-  * Install animated packs (**Line icons**, **Meteocons**, **Generative UI**, **useAnimations**) from **Settings > Icon Settings > Featured icon packs**, and drag-and-drop packs to set your preferred priority order.
+
+
 
 ---
 

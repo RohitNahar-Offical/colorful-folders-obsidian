@@ -262,17 +262,21 @@ export function generateGlobalBaseCss(settings: ColorfulFoldersSettings): string
             --cf-optical-scale: 1.2;
         }
 
-        .cf-live-animated-icon[data-icon-id^="useanimations"],
-        .cf-live-animated-icon[data-icon-id^="ua-"],
-        .cf-animated-icon[data-icon-id^="useanimations"],
-        .cf-animated-icon[data-icon-id^="ua-"] {
-            --cf-optical-scale: 1.15;
-        }
-
         /* ── ANIMATED ICON PLAYBACK ── */
         .cf-live-animated-icon svg,
         .cf-animated-icon svg {
             animation-play-state: var(--cf-icon-play-state, running);
+        }
+
+        body[data-cf-anim-mode="continuous"] .cf-live-animated-icon svg,
+        body[data-cf-anim-mode="continuous"] .cf-live-animated-icon svg * {
+            animation-iteration-count: infinite !important;
+        }
+
+        body[data-cf-anim-mode="play-once-on-scroll"] .cf-live-animated-icon svg,
+        body[data-cf-anim-mode="play-once-on-scroll"] .cf-live-animated-icon svg * {
+            animation-iteration-count: 1 !important;
+            animation-fill-mode: forwards !important;
         }
 
         .cf-live-animated-icon[data-cf-visible="false"] svg,

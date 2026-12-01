@@ -1,8 +1,9 @@
 import { LRUCache } from '../../common/LRUCache';
+import { AnimatedIconPlaybackMode } from './AnimationTypes';
 
 /**
  * Compiles, sanitizes, and caches SVG template elements for live animated icons.
- * Enforces XSS security guards, strips bounding box hit targets, and normalizes aspect ratios.
+ * Enforces XSS security guards, strips bounding box hit targets, and normalizes aspect ratios and playback modes.
  */
 export class AnimationTemplateFactory {
     private _animatedTemplateCache = new LRUCache<string, HTMLElement>(512);
@@ -11,10 +12,16 @@ export class AnimationTemplateFactory {
     /**
      * Compiles a sanitized, pre-structured template element for an animated icon.
      */
-    public getTemplate(iconId: string, rawSvg: string, isLooping: boolean): HTMLElement | null {
+    public getTemplate(
+        iconId: string,
+        rawSvg: string,
+        isLooping: boolean,
+        playbackMode: AnimatedIconPlaybackMode = 'play-once-on-scroll'
+    ): HTMLElement | null {
         if (!iconId) return null;
 
-        const cached = this._animatedTemplateCache.get(iconId);
+        const cacheKey = `${playbackMode}:${iconId}`;
+        const cached = this._animatedTemplateCache.get(cacheKey);
         if (cached) return cached;
 
         if (!rawSvg) return null;
@@ -76,6 +83,8 @@ export class AnimationTemplateFactory {
             svg.removeAttribute('width');
             svg.removeAttribute('height');
 
+            this.normalizeSmilPlayback(svg, playbackMode);
+
             const wrap = createSpan();
             wrap.className = 'cf-live-animated-icon cf-animated-icon';
             wrap.setAttribute('data-icon-id', iconId);
@@ -83,15 +92,53 @@ export class AnimationTemplateFactory {
             if (iconId.startsWith('meteocons-') || iconId.startsWith('meteocons:') || iconId.startsWith('meteocons_')) {
                 wrap.classList.add('cf-meteocons');
             }
-            if (isLooping) {
+            if (playbackMode === 'continuous' || isLooping) {
                 wrap.classList.add('cf-has-native-loop');
             }
             wrap.appendChild(svg);
 
-            this._animatedTemplateCache.set(iconId, wrap);
+            this._animatedTemplateCache.set(cacheKey, wrap);
             return wrap;
         } catch {
             return null;
+        }
+    }
+
+    /**
+     * Normalizes SMIL animation elements across all icon packs to obey the active playback mode.
+     */
+    private normalizeSmilPlayback(svg: SVGElement, playbackMode: AnimatedIconPlaybackMode): void {
+        const anims = svg.querySelectorAll<SVGAnimationElement>('animate, animateTransform, animateMotion, set');
+        if (anims.length === 0) return;
+
+        for (let i = 0; i < anims.length; i++) {
+            const anim = anims[i];
+            const beginAttr = anim.getAttribute('begin') || '';
+            if (beginAttr.includes('.click')) continue;
+
+            if (playbackMode === 'continuous') {
+                const tag = anim.tagName.toLowerCase();
+                if (tag === 'set') continue;
+                const hasSyncbaseChain = /\.(end|begin)/i.test(beginAttr);
+                if (!hasSyncbaseChain) {
+                    anim.setAttribute('repeatCount', 'indefinite');
+                }
+            } else {
+                // play-once-on-scroll: force finite single-pass playback and freeze on final frame
+                if (anim.getAttribute('repeatCount') === 'indefinite' || anim.hasAttribute('repeatCount')) {
+                    anim.setAttribute('repeatCount', '1');
+                }
+                if (anim.getAttribute('repeatDur') === 'indefinite') {
+                    anim.removeAttribute('repeatDur');
+                }
+                if (beginAttr.includes(';') && /\.end/i.test(beginAttr)) {
+                    const parts = beginAttr.split(';').map(p => p.trim()).filter(p => p && !/\.end/i.test(p));
+                    anim.setAttribute('begin', parts.length > 0 ? parts.join(';') : '0s');
+                }
+                if (!anim.hasAttribute('fill')) {
+                    anim.setAttribute('fill', 'freeze');
+                }
+            }
         }
     }
 
@@ -100,7 +147,8 @@ export class AnimationTemplateFactory {
      */
     public clearCache(iconId?: string): void {
         if (iconId) {
-            this._animatedTemplateCache.delete(iconId);
+            this._animatedTemplateCache.delete(`continuous:${iconId}`);
+            this._animatedTemplateCache.delete(`play-once-on-scroll:${iconId}`);
         } else {
             this._animatedTemplateCache.clear();
         }

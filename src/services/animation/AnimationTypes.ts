@@ -1,3 +1,7 @@
+import type { AnimatedIconPlaybackMode } from '../../common/types';
+
+export type { AnimatedIconPlaybackMode };
+
 export interface RegisteredAnimatedTarget {
     iconId?: string;
     closedIconId?: string;
@@ -6,12 +10,18 @@ export interface RegisteredAnimatedTarget {
 }
 
 export type AnimationPlaybackState = 'closed' | 'open' | 'active' | 'both';
+export type IconLifecycleState = 'idle' | 'playing' | 'completed';
+
+export interface IconPlaybackMeta {
+    state: IconLifecycleState;
+    wasOffscreen: boolean;
+    lastReplay: number;
+}
 
 export const ANIMATED_PACK_PREFIXES = [
     'line-md-', 'linemd-', 'line-md:', 'line-md_',
     'meteocons-', 'meteocons:', 'meteocons_',
-    'generative-', 'generative:', 'generative_',
-    'useanimations-', 'useanimations:', 'useanimations_', 'ua-'
+    'generative-', 'generative:', 'generative_'
 ] as const;
 
 export const ANIMATION_SELECTORS = {
