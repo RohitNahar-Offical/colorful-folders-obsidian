@@ -17,6 +17,8 @@
   * Redesigned the **Section Divider** and **Appearance** modals with cleaner two-column layouts, improved slider alignment, a new divider **Line thickness** slider, and a toggleable **Pill mode** switch.
 * **⚡ Faster Factory Reset:**
   * Fixed a bug where factory reset took too long by clearing icon packs in parallel and restoring baseline packs in the background.
+* **🎬 Animated Icon Playback Modes:**
+  * Added **Playback mode** in **Settings > Icon Settings** with two options: **Play once & replay on scroll** (default) and **Continuous loop**.
 
 
 
