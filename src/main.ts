@@ -718,7 +718,7 @@ export default class ColorfulFoldersPlugin
     return removedCount;
   }
 
-  async clearAllIconPacksAndCustomIcons(): Promise<void> {
+  async clearAllIconPacksAndCustomIcons(skipRefresh = false): Promise<void> {
     this.settings.customIcons = {};
     this.localCustomIcons = {};
     this.userCustomIcons = {};
@@ -731,64 +731,40 @@ export default class ColorfulFoldersPlugin
     this.animatedIconService?.invalidateCache();
 
     const adapter = this.app.vault.adapter;
-
-    // 1. Clear plugin icons dir (.obsidian/plugins/colorful-folders/icons)
-    const pluginIconsDir = this.getIconsDirPath();
-    if (await adapter.exists(pluginIconsDir)) {
+    const clearDir = async (dirPath: string): Promise<void> => {
+      if (!(await adapter.exists(dirPath))) return;
       try {
-        const list = await adapter.list(pluginIconsDir);
-        for (const file of list.files) {
-          try {
-            await adapter.remove(file);
-          } catch (e) {
-            console.error(`Failed to delete ${file}`, e);
-          }
-        }
-        for (const folder of list.folders) {
-          try {
-            await adapter.rmdir(folder, true);
-          } catch (e) {
-            console.error(`Failed to delete ${folder}`, e);
-          }
-        }
+        const list = await adapter.list(dirPath);
+        await Promise.all([
+          ...list.files.map(async (file) => {
+            try { await adapter.remove(file); } catch (e) { console.error(`Failed to delete ${file}`, e); }
+          }),
+          ...list.folders.map(async (folder) => {
+            try { await adapter.rmdir(folder, true); } catch (e) { console.error(`Failed to delete ${folder}`, e); }
+          })
+        ]);
       } catch (e) {
-        console.error("Colorful Folders: Error listing plugin icons directory", e);
+        console.error(`Colorful Folders: Error listing ${dirPath}`, e);
       }
-    }
+    };
 
-    // 2. Clear vault icons dir (.obsidian/icons)
-    const vaultIconsDir = `${this.app.vault.configDir}/icons`;
-    if (await adapter.exists(vaultIconsDir)) {
-      try {
-        const list = await adapter.list(vaultIconsDir);
-        for (const file of list.files) {
-          try {
-            await adapter.remove(file);
-          } catch (e) {
-            console.error(`Failed to delete ${file}`, e);
-          }
-        }
-        for (const folder of list.folders) {
-          try {
-            await adapter.rmdir(folder, true);
-          } catch (e) {
-            console.error(`Failed to delete ${folder}`, e);
-          }
-        }
-      } catch (e) {
-        console.error("Colorful Folders: Error listing vault icons directory", e);
-      }
-    }
+    // Clear plugin icons dir & vault icons dir concurrently
+    await Promise.all([
+      clearDir(this.getIconsDirPath()),
+      clearDir(`${this.app.vault.configDir}/icons`)
+    ]);
 
-    this.registerCustomIcons();
-    await this.saveSettings();
-    await this.generateStyles();
-    this.animatedIconService?.syncAnimatedIcons();
+    if (!skipRefresh) {
+      this.registerCustomIcons();
+      await this.saveSettings();
+      await this.generateStyles();
+      this.animatedIconService?.syncAnimatedIcons();
+    }
   }
 
   async hardReset(): Promise<void> {
-    // 1. Completely wipe all downloaded icon packs and custom icons (both disk files and in-memory caches)
-    await this.clearAllIconPacksAndCustomIcons();
+    // 1. Wipe all icon packs and custom icons in parallel (skip redundant refresh)
+    await this.clearAllIconPacksAndCustomIcons(true);
 
     // 2. Reset settings to default factory values (lastVersion is empty string by default)
     this.settings = JSON.parse(JSON.stringify(DEFAULT_SETTINGS)) as ColorfulFoldersSettings;
@@ -804,7 +780,16 @@ export default class ColorfulFoldersPlugin
     this.cleanDividers();
     this.animatedIconService?.syncAnimatedIcons();
 
-    // 5. Restore factory baseline icon packs (Simple Icons & Tabler) in parallel
+    // 5. Save clean settings and regenerate styles immediately (< 50ms)
+    this.registerCustomIcons();
+    await this.saveSettings();
+    await this.generateStyles();
+
+    // 6. Restore factory baseline icon packs (Simple Icons & Tabler) in the background
+    void this.restoreBaselinePacksInBackground();
+  }
+
+  private async restoreBaselinePacksInBackground(): Promise<void> {
     try {
       await Promise.all([
         this.autoDownloadPack("https://raw.githubusercontent.com/iconify/icon-sets/master/json/simple-icons.json", "simple-icons", true),
@@ -818,15 +803,11 @@ export default class ColorfulFoldersPlugin
       this.iconManager?.invalidateCategoryCache();
       this.animatedIconService?.invalidateCache();
       this.registerCustomIcons();
+      await this.saveSettings();
+      await this.generateStyles();
     } catch (err) {
       console.warn("Colorful Folders: Baseline icon pack restore deferred:", err);
     }
-
-    // 6. Save clean settings
-    await this.saveSettings();
-
-    // 7. Regenerate styles with factory defaults
-    await this.generateStyles();
   }
 
   async loadSettings() {

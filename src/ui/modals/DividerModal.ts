@@ -7,9 +7,9 @@ import { IconPickerModal } from './IconPickerModal';
 import { HoverMessageModal } from './HoverMessageModal';
 import { createVisualColorPicker } from '../components/ColorPicker';
 import { parseColorToHexAlpha, hexAlphaToRgba, hexToRgbObj, normalizeVaultPath } from '../../common/utils';
+import { BaseCfModal } from './BaseCfModal';
 
-export class DividerModal extends obsidian.Modal {
-    plugin: IColorfulFoldersPlugin;
+export class DividerModal extends BaseCfModal {
     item: obsidian.TAbstractFile;
     path: string;
     config: {
@@ -35,8 +35,7 @@ export class DividerModal extends obsidian.Modal {
     private _liveSyncTimeout: number | null = null;
 
     constructor(app: obsidian.App, plugin: IColorfulFoldersPlugin, item: obsidian.TAbstractFile) {
-        super(app);
-        this.plugin = plugin;
+        super(app, plugin);
         this.item = item;
         this.path = normalizeVaultPath(item.path);
 
@@ -202,12 +201,8 @@ export class DividerModal extends obsidian.Modal {
 
         /* Hover Message (inside same card to keep desktop zero-scroll) */
         const hoverRow = iconCard.createDiv({ cls: "cf-dm-field-row" });
-        const hoverLabelWrap = hoverRow.createDiv();
-        hoverLabelWrap.createDiv({ text: t("modal.divider.hover_message"), cls: "cf-dm-label" });
-        const hoverStatus = hoverLabelWrap.createDiv({
-            text: this.config.description ? t("modal.divider.hover_message.desc") : t("modal.divider.add_message"),
-            cls: "cf-dm-sublabel"
-        });
+        hoverRow.setCssStyles({ marginTop: "2px", paddingTop: "8px", borderTop: "1px solid var(--background-modifier-border)" });
+        hoverRow.createDiv({ text: t("modal.divider.hover_message"), cls: "cf-dm-label" });
         const hoverBtn = hoverRow.createEl("button", {
             type: "button",
             cls: "mod-cta",
@@ -218,7 +213,6 @@ export class DividerModal extends obsidian.Modal {
             new HoverMessageModal(this.app, this.plugin, this.path, this.config.description, (newVal) => {
                 this.config.description = newVal;
                 hoverBtn.setText(newVal ? t("modal.divider.edit_message") : t("modal.divider.add_message"));
-                hoverStatus.setText(newVal ? t("modal.divider.hover_message.desc") : t("modal.divider.add_message"));
                 this._liveSync();
             }).open();
         };
@@ -335,15 +329,29 @@ export class DividerModal extends obsidian.Modal {
 
         /* Side-by-side Left / Right line gaps */
         const gapPair = styleCard.createDiv({ cls: "cf-dm-pair-row" });
-        this.createCompactSlider(gapPair, t("modal.divider.line_gap_left"), this.config.paddingLeft, (val) => {
-            this.config.paddingLeft = val;
-            this._refreshLivePreview();
-            this._liveSync();
+        this.createCompactSlider(gapPair, {
+            label: t("modal.divider.line_gap_left"),
+            min: -10,
+            max: 40,
+            value: this.config.paddingLeft,
+            unit: "px",
+            onChange: (val) => {
+                this.config.paddingLeft = val;
+                this._refreshLivePreview();
+                this._liveSync();
+            }
         });
-        this.createCompactSlider(gapPair, t("modal.divider.line_gap_right"), this.config.paddingRight, (val) => {
-            this.config.paddingRight = val;
-            this._refreshLivePreview();
-            this._liveSync();
+        this.createCompactSlider(gapPair, {
+            label: t("modal.divider.line_gap_right"),
+            min: -10,
+            max: 40,
+            value: this.config.paddingRight,
+            unit: "px",
+            onChange: (val) => {
+                this.config.paddingRight = val;
+                this._refreshLivePreview();
+                this._liveSync();
+            }
         });
 
         /* ── Footer ── */
@@ -388,28 +396,9 @@ export class DividerModal extends obsidian.Modal {
         const saveBtn = rightGroup.createEl("button", { type: "button", text: t("modal.divider.save"), cls: "mod-cta" });
         saveBtn.onclick = async () => {
             this.isSaved = true;
-            const style = this.plugin.settings.customFolderColors[this.path];
-            let styleObj: FolderStyle = {};
-            if (typeof style === 'string') styleObj = { hex: style };
-            else if (style) styleObj = style;
-
-            styleObj.dividerText = this.config.name;
-            styleObj.dividerColor = this.config.color;
-            styleObj.dividerAlignment = this.config.alignment;
-            styleObj.dividerLineStyle = this.config.lineStyle;
-            styleObj.dividerUpper = this.config.isUpper;
-            styleObj.dividerGlass = this.config.useGlass;
-            styleObj.dividerIcon = this.config.icon;
-            delete styleObj.dividerIconColor;
-            styleObj.dividerIconPosition = this.config.iconPosition;
-            styleObj.dividerPillMode = this.config.pillMode;
-            styleObj.dividerPillColor = this.config.pillColor;
-            styleObj.dividerDescription = this.config.description;
-            styleObj.dividerLinePaddingLeft = this.config.paddingLeft;
-            styleObj.dividerLinePaddingRight = this.config.paddingRight;
-            styleObj.hasDivider = true;
-
-            this.plugin.settings.customFolderColors[this.path] = styleObj;
+            this.plugin.settings.customFolderColors[this.path] = this.buildDividerStyle(
+                this.plugin.settings.customFolderColors[this.path]
+            );
             await this.plugin.saveSettings();
             void this.plugin.generateStyles();
             this.plugin.dividerManager.syncDividers();
@@ -417,91 +406,24 @@ export class DividerModal extends obsidian.Modal {
         };
     }
 
-    private createSegmentedControl(
-        parent: HTMLElement,
-        options: Array<{ value: string; label: string; icon?: string }>,
-        initialValue: string,
-        onChange: (val: string) => void
-    ): HTMLElement {
-        const seg = parent.createDiv({ cls: "cf-dm-segmented" });
-        const buttons: HTMLButtonElement[] = [];
-
-        for (const opt of options) {
-            const btn = seg.createEl("button", {
-                type: "button",
-                cls: `cf-dm-seg-btn${opt.value === initialValue ? " is-active" : ""}`
-            });
-            if (opt.icon) {
-                obsidian.setIcon(btn, opt.icon);
-                btn.setAttribute("aria-label", opt.label);
-                btn.setAttribute("title", opt.label);
-            } else {
-                btn.setText(opt.label);
-            }
-            btn.onclick = () => {
-                for (const b of buttons) b.classList.remove("is-active");
-                btn.classList.add("is-active");
-                onChange(opt.value);
-            };
-            buttons.push(btn);
-        }
-        return seg;
-    }
-
-    private createCompactSlider(
-        parent: HTMLElement,
-        label: string,
-        initialValue: number,
-        onChange: (val: number) => void
-    ): void {
-        const wrap = parent.createDiv({ cls: "cf-dm-slider-wrap" });
-        const head = wrap.createDiv({ cls: "cf-dm-slider-head" });
-        head.createSpan({ text: label, cls: "cf-dm-label" });
-        const valEl = head.createSpan({ text: `${initialValue}px`, cls: "cf-dm-slider-val" });
-
-        const slider = new obsidian.SliderComponent(wrap);
-        slider.sliderEl.addClass("cf-dm-slider");
-        slider.setLimits(-10, 40, 1)
-            .setValue(initialValue)
-            .onChange(v => {
-                valEl.setText(`${v}px`);
-                onChange(v);
-            });
-    }
-
-    private renderIconInto(target: HTMLElement, iconId: string, sizePx: string): void {
-        if (!iconId) {
-            obsidian.setIcon(target, "image-plus");
-            return;
-        }
-        if (this.plugin.iconManager.isEmojiIcon(iconId)) {
-            target.setText(iconId);
-            return;
-        }
-        const customSvg = this.plugin.iconManager.getIconSvg(iconId, false);
-        if (customSvg) {
-            try {
-                // eslint-disable-next-line no-unsanitized/method -- Contextual fragment is safe here as svg content comes from curated internal asset maps or local files
-                const frag = activeDocument.createRange().createContextualFragment(customSvg);
-                const svgEl = frag.querySelector("svg");
-                if (svgEl) {
-                    svgEl.removeAttribute("width");
-                    svgEl.removeAttribute("height");
-                    (svgEl as unknown as HTMLElement).setCssStyles({ width: sizePx, height: sizePx });
-                    target.appendChild(svgEl);
-                    return;
-                }
-            } catch {
-                // fallback
-            }
-        }
-        try {
-            obsidian.setIcon(target, iconId);
-            const svg = target.querySelector("svg") as unknown as HTMLElement | null;
-            if (svg) svg.setCssStyles({ width: sizePx, height: sizePx });
-        } catch {
-            obsidian.setIcon(target, "image-plus");
-        }
+    private buildDividerStyle(base: FolderStyle | string | undefined): FolderStyle {
+        const baseObj: FolderStyle = typeof base === 'string' ? { hex: base } : (base ? { ...base } : {});
+        baseObj.dividerText = this.config.name;
+        baseObj.dividerColor = this.config.color;
+        baseObj.dividerAlignment = this.config.alignment;
+        baseObj.dividerLineStyle = this.config.lineStyle;
+        baseObj.dividerUpper = this.config.isUpper;
+        baseObj.dividerGlass = this.config.useGlass;
+        baseObj.dividerIcon = this.config.icon;
+        delete baseObj.dividerIconColor;
+        baseObj.dividerIconPosition = this.config.iconPosition;
+        baseObj.dividerPillMode = this.config.pillMode;
+        baseObj.dividerPillColor = this.config.pillColor;
+        baseObj.dividerDescription = this.config.description;
+        baseObj.dividerLinePaddingLeft = this.config.paddingLeft;
+        baseObj.dividerLinePaddingRight = this.config.paddingRight;
+        baseObj.hasDivider = true;
+        return baseObj;
     }
 
     private _refreshLivePreviewColorsOnly(): void {
@@ -574,25 +496,7 @@ export class DividerModal extends obsidian.Modal {
         if (this._liveSyncTimeout) window.clearTimeout(this._liveSyncTimeout);
         this._liveSyncTimeout = window.setTimeout(() => {
             const style = StyleResolver.getStyle(this.plugin, this.path) || {};
-            const tempStyle: FolderStyle = {
-                ...style,
-                dividerText: this.config.name,
-                dividerColor: this.config.color,
-                dividerAlignment: this.config.alignment,
-                dividerLineStyle: this.config.lineStyle,
-                dividerUpper: this.config.isUpper,
-                dividerGlass: this.config.useGlass,
-                dividerIcon: this.config.icon,
-                dividerIconPosition: this.config.iconPosition,
-                dividerPillMode: this.config.pillMode,
-                dividerPillColor: this.config.pillColor,
-                dividerDescription: this.config.description,
-                dividerLinePaddingLeft: this.config.paddingLeft,
-                dividerLinePaddingRight: this.config.paddingRight,
-                hasDivider: true
-            };
-            delete tempStyle.dividerIconColor;
-            this.plugin.settings.customFolderColors[this.path] = tempStyle;
+            this.plugin.settings.customFolderColors[this.path] = this.buildDividerStyle(style);
             this.plugin.dividerManager.syncDividers();
         }, 50);
     }

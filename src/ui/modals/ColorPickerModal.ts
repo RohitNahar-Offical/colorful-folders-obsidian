@@ -9,36 +9,33 @@ import { IconPackIndex } from '../../core/IconPackIndex';
 import { t } from '../../lang/helpers';
 import { LRUCache } from '../../common/LRUCache';
 import { VirtualizedIconGrid } from '../components/VirtualizedIconGrid';
+import { BaseCfModal } from './BaseCfModal';
 
-
-
-export class ColorPickerModal extends obsidian.Modal {
-plugin: IColorfulFoldersPlugin;
-item: obsidian.TAbstractFile;
-isFolder: boolean;
-focusSection: string | null;
-folderStyle: EffectiveStyle & FolderStyle;
-activeTab: string;
-_headerIconWrap: HTMLElement;
-_tabBtns: Record<string, HTMLElement>;
-_tabPanels: Record<string, HTMLElement>;
+export class ColorPickerModal extends BaseCfModal {
+    item: obsidian.TAbstractFile;
+    isFolder: boolean;
+    focusSection: string | null;
+    folderStyle: EffectiveStyle & FolderStyle;
+    activeTab: string;
+    _headerIconWrap: HTMLElement;
+    _tabBtns: Record<string, HTMLElement>;
+    _tabPanels: Record<string, HTMLElement>;
     _prevIconWrap: HTMLElement;
     _prevLabel: HTMLElement;
     _prevBar: HTMLElement;
     _updatePreview: () => void;
-_curIconNameEl: HTMLElement;
-_curIconBox: HTMLElement;
-_headerIconSize: number;
-_prevIconSize: number;
-_addToRecentlyUsed: (iconId: string) => Promise<void>;
-modifiedFields: Set<string>;
-	private virtualGrid: VirtualizedIconGrid<string> | null = null;
-	private searchTimeout: number | null = null;
+    _curIconNameEl: HTMLElement;
+    _curIconBox: HTMLElement;
+    _headerIconSize: number;
+    _prevIconSize: number;
+    _addToRecentlyUsed: (iconId: string) => Promise<void>;
+    modifiedFields: Set<string>;
+    private virtualGrid: VirtualizedIconGrid<string> | null = null;
+    private searchTimeout: number | null = null;
 
     constructor(app: obsidian.App, plugin: IColorfulFoldersPlugin, item: obsidian.TAbstractFile, focusSection: string | null = null) {
-        super(app);
+        super(app, plugin);
         this.modifiedFields = new Set<string>();
-        this.plugin = plugin;
         this.item = item;
         this.isFolder = item instanceof obsidian.TFolder;
         this.focusSection = focusSection; // 'icon' | 'color' | 'background' | null
@@ -49,10 +46,10 @@ modifiedFields: Set<string>;
             opacity: 1.0, applyToSubfolders: false, applyToFiles: false, iconId: "", expandedIconId: "", activeIconId: ""
         };
         const existing = (StyleResolver.getStyle(this.plugin, this.item.path) || {});
-        
+
         // Merge: effective provides the "live" fallback, existing provides the user's explicit overrides
         this.folderStyle = { ...effective, ...existing };
-        
+
         // --- HARDENING: Ensure hex colors are actually hex strings ---
         if (!this.folderStyle.hex || typeof this.folderStyle.hex !== 'string' || !this.folderStyle.hex.startsWith('#')) {
             this.folderStyle.hex = (effective && effective.hex && effective.hex.startsWith('#')) ? effective.hex : "#eb6f92";
@@ -104,7 +101,7 @@ modifiedFields: Set<string>;
         // Live mini-preview bar (Sticky at the top, outside scrollable tab panels)
         const prev = contentEl.createDiv({ cls: "cf-preview-bar" });
         this._prevBar = prev;
-        
+
         let initialBg = "var(--background-secondary)";
         let initialBorder = "1px solid var(--background-modifier-border)";
         if (this.folderStyle.hex) {
@@ -115,7 +112,7 @@ modifiedFields: Set<string>;
                 initialBorder = `1px solid rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.25)`;
             }
         }
-        
+
         const initialBr = this.folderStyle.borderRadius !== undefined ? this.folderStyle.borderRadius : (this.plugin.settings.folderBorderRadius ?? 6);
         prev.setCssStyles({
             display: "flex", alignItems: "center", gap: "10px",
@@ -131,7 +128,7 @@ modifiedFields: Set<string>;
 
         let initialTextCol = this.folderStyle.textColor;
         let initialBgGradient = "";
-        
+
         const gradAngle = this.plugin.settings.rainbowGradientAngle ?? 90;
         const isDarkTheme = isDarkMode();
         if (this.folderStyle.textGradient && initialTextCol && this.folderStyle.textGradientEnd) {
@@ -142,13 +139,13 @@ modifiedFields: Set<string>;
             const lightBrightness = (settings.lightModeBrightness || 0) / 100;
             const darkBrightness = (settings.darkModeBrightness || 0) / 100;
             const brightnessAmount = isDarkTheme ? darkBrightness : lightBrightness;
-            
+
             const adjust = isDarkTheme
                 ? Math.max(brightnessAmount, 0)
                 : brightnessAmount === 0
                     ? -0.5
                     : brightnessAmount;
-            
+
             const rgb = hexToRgbObj(this.folderStyle.hex);
             if (rgb) {
                 const rgbStr = `${rgb.r}, ${rgb.g}, ${rgb.b}`;
@@ -223,11 +220,11 @@ modifiedFields: Set<string>;
                 const previewIconW = Math.round(16 * iconScale);
 
                 const effectiveIconColor = this.folderStyle.iconColor || this.folderStyle.hex || "#fff";
-                
+
                 const currentIconId = this.folderStyle.iconId || (this.isFolder ? "folder" : "file");
                 if (currentIconId !== lastPreviewIconId) {
                     this._prevIconWrap.empty();
-                    
+
                     const renderIconToTarget = (target: HTMLElement, sizePx: number) => {
                         if (this.plugin.iconManager.isEmojiIcon(currentIconId)) {
                             target.setText(currentIconId);
@@ -276,7 +273,7 @@ modifiedFields: Set<string>;
                         ...(isMeteo ? { transform: "scale(1.45)", transformOrigin: "center center" } : (isGenerative ? { transform: "scale(1.2)", transformOrigin: "center center" } : (isUseAnimations ? { transform: "scale(1.15)", transformOrigin: "center center" } : {})))
                     });
                 }
-                
+
                 // Update preview bar background and border
                 if (this._prevBar) {
                     if (this.folderStyle.hex) {
@@ -284,7 +281,7 @@ modifiedFields: Set<string>;
                         if (rgb) {
                             const isDark = isDarkMode();
                             const depth = Math.max(0, normalizeVaultPath(this.item.path).split('/').length - 1);
-                            
+
                             const opacity = ColorResolver.resolveOpacity(
                                 !this.isFolder,
                                 depth,
@@ -298,7 +295,7 @@ modifiedFields: Set<string>;
                                 !!(this.plugin.settings.notebookNavigatorSupport && this.plugin.settings.notebookNavigatorFileBackground),
                                 isDark
                             );
-                            
+
                             const br = this.folderStyle.borderRadius !== undefined ? this.folderStyle.borderRadius : (this.plugin.settings.folderBorderRadius ?? 6);
                             this._prevBar.setCssStyles({
                                 backgroundColor: `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${opacity})`,
@@ -325,7 +322,7 @@ modifiedFields: Set<string>;
 
                 let textCol = this.folderStyle.textColor;
                 let bgGradient = "";
-                
+
                 if (this.folderStyle.textGradient && textCol && this.folderStyle.textGradientEnd) {
                     const stops = RainbowManager.resolveCustomStops(textCol, this.folderStyle.textGradientEnd, this.folderStyle.rainbowBrightness, isDarkMode());
                     const angle = this.plugin.settings.rainbowGradientAngle ?? 90;
@@ -336,12 +333,12 @@ modifiedFields: Set<string>;
                     const lightBrightness = (settings.lightModeBrightness || 0) / 100;
                     const darkBrightness = (settings.darkModeBrightness || 0) / 100;
                     const brightnessAmount = isDark ? darkBrightness : lightBrightness;
-                    
+
                     const rgb = hexToRgbObj(this.folderStyle.hex);
                     const rgbStr = rgb ? `${rgb.r}, ${rgb.g}, ${rgb.b}` : "128, 128, 128";
-                    
+
                     const depth = Math.max(0, normalizeVaultPath(this.item.path).split('/').length - 1);
-                    
+
                     textCol = ColorResolver.resolveTextColor(
                         !this.isFolder,
                         depth,
@@ -405,37 +402,10 @@ modifiedFields: Set<string>;
         obsidian.setIcon(applyBgBtn, "check");
         applyBgBtn.setAttribute("aria-label", t("modal.color_picker.apply_bg"));
         applyBgBtn.setAttribute("title", t("modal.color_picker.apply_bg"));
-        applyBgBtn.onclick = async () => {
-            const path = this.item.path;
-            const existing = (StyleResolver.getStyle(this.plugin, path) || {});
-            const finalStyle: FolderStyle = { ...existing };
-            if (this.modifiedFields.has('hex')) {
-                if (this.folderStyle.hex) finalStyle.hex = this.folderStyle.hex;
-                else delete finalStyle.hex;
-            }
-            if (this.modifiedFields.has('opacity')) {
-                if (this.folderStyle.opacity !== undefined) finalStyle.opacity = this.folderStyle.opacity;
-                else delete finalStyle.opacity;
-            }
-            if (this.modifiedFields.has('applyToSubfolders')) {
-                finalStyle.applyToSubfolders = this.folderStyle.applyToSubfolders;
-            }
-            if (this.modifiedFields.has('applyToFiles')) {
-                finalStyle.applyToFiles = this.folderStyle.applyToFiles;
-            }
-            if (this.modifiedFields.has('borderRadius')) {
-                if (this.folderStyle.borderRadius !== undefined) finalStyle.borderRadius = this.folderStyle.borderRadius;
-                else delete finalStyle.borderRadius;
-            }
-            if (Object.keys(finalStyle).length === 0) {
-                delete this.plugin.settings.customFolderColors[path];
-            } else {
-                this.plugin.settings.customFolderColors[path] = finalStyle;
-            }
-            await this.plugin.saveSettings();
-            void this.plugin.generateStyles();
-            this.close();
-        };
+        applyBgBtn.onclick = () => void this.applyModifiedFields(
+            ['hex', 'opacity', 'borderRadius'],
+            ['applyToSubfolders', 'applyToFiles']
+        );
 
         const bgPickerContainer = bgSection.createDiv();
         createVisualColorPicker(bgPickerContainer, this.folderStyle.hex, (hex) => {
@@ -444,55 +414,41 @@ modifiedFields: Set<string>;
             updatePreview();
         }, { showAlpha: false });
 
-        // ── Compact Side-by-Side Opacity & Border Radius Sliders (Icon + Value) ──
+        // ── Compact Side-by-Side Opacity & Border Radius Sliders (Icon + Label + Value) ──
         const bgSliderPair = bgSection.createDiv({ cls: 'cf-ap-slider-pair' });
 
-        const opItem = bgSliderPair.createDiv({ cls: 'cf-ap-slider-item' });
-        opItem.setAttribute("title", t("modal.color_picker.background_opacity"));
-        const opHead = opItem.createDiv({ cls: 'cf-ap-slider-head' });
-        const opIconWrap = opHead.createSpan({ cls: 'cf-ap-slider-icon' });
-        obsidian.setIcon(opIconWrap.createSpan({ cls: 'cf-ap-slider-svg' }), "droplet");
-        opIconWrap.createSpan({ text: t("modal.color_picker.background_opacity"), cls: 'cf-ap-slider-name' });
-        const opValLabel = opHead.createSpan({ cls: 'cf-ap-slider-val' });
-
-        const opSlider = opItem.createEl('input', { type: 'range', cls: 'cf-ap-range' });
-        opSlider.min = '0'; opSlider.max = '100';
-        opSlider.setAttribute("aria-label", t("modal.color_picker.background_opacity"));
         const isDark = isDarkMode();
         const isAutoFileOn = this.plugin.settings.outlineOnly ? false : this.plugin.settings.autoColorFiles;
-        const defaultOp = this.isFolder 
-            ? (this.plugin.settings.rootOpacity ?? 0.5) 
+        const defaultOp = this.isFolder
+            ? (this.plugin.settings.rootOpacity ?? 0.5)
             : (isAutoFileOn ? (this.plugin.settings.fileBackgroundOpacity ?? (isDark ? 0.1 : 0.15)) : 0.0);
-        opSlider.value = String(Math.round((this.folderStyle.opacity ?? defaultOp) * 100));
-        opValLabel.textContent = `${opSlider.value}%`;
 
-        opSlider.addEventListener('input', () => {
-            this.folderStyle.opacity = parseInt(opSlider.value) / 100;
-            this.modifiedFields.add('opacity');
-            opValLabel.textContent = `${opSlider.value}%`;
-            updatePreview();
+        this.createCompactSlider(bgSliderPair, {
+            label: t("modal.color_picker.background_opacity"),
+            icon: "droplet",
+            min: 0,
+            max: 100,
+            value: Math.round((this.folderStyle.opacity ?? defaultOp) * 100),
+            unit: "%",
+            onChange: (val) => {
+                this.folderStyle.opacity = val / 100;
+                this.modifiedFields.add('opacity');
+                updatePreview();
+            }
         });
 
-        const brItem = bgSliderPair.createDiv({ cls: 'cf-ap-slider-item' });
-        brItem.setAttribute("title", t("modal.color_picker.border_radius"));
-        const brHead = brItem.createDiv({ cls: 'cf-ap-slider-head' });
-        const brIconWrap = brHead.createSpan({ cls: 'cf-ap-slider-icon' });
-        obsidian.setIcon(brIconWrap.createSpan({ cls: 'cf-ap-slider-svg' }), "scan");
-        brIconWrap.createSpan({ text: t("modal.color_picker.border_radius"), cls: 'cf-ap-slider-name' });
-        const brValLabel = brHead.createSpan({ cls: 'cf-ap-slider-val' });
-
-        const brSlider = brItem.createEl('input', { type: 'range', cls: 'cf-ap-range' });
-        brSlider.min = '0'; brSlider.max = '50';
-        brSlider.setAttribute("aria-label", t("modal.color_picker.border_radius"));
-        const defaultBr = this.plugin.settings.folderBorderRadius ?? 6;
-        brSlider.value = String(this.folderStyle.borderRadius ?? defaultBr);
-        brValLabel.textContent = `${brSlider.value}px`;
-
-        brSlider.addEventListener('input', () => {
-            this.folderStyle.borderRadius = parseInt(brSlider.value);
-            this.modifiedFields.add('borderRadius');
-            brValLabel.textContent = `${brSlider.value}px`;
-            updatePreview();
+        this.createCompactSlider(bgSliderPair, {
+            label: t("modal.color_picker.border_radius"),
+            icon: "scan",
+            min: 0,
+            max: 50,
+            value: this.folderStyle.borderRadius ?? (this.plugin.settings.folderBorderRadius ?? 6),
+            unit: "px",
+            onChange: (val) => {
+                this.folderStyle.borderRadius = val;
+                this.modifiedFields.add('borderRadius');
+                updatePreview();
+            }
         });
 
         // ── SECTION: Text Color ──
@@ -515,46 +471,10 @@ modifiedFields: Set<string>;
         obsidian.setIcon(applyTxtBtn, "check");
         applyTxtBtn.setAttribute("aria-label", t("modal.color_picker.apply_txt"));
         applyTxtBtn.setAttribute("title", t("modal.color_picker.apply_txt"));
-        applyTxtBtn.onclick = async () => {
-            const path = this.item.path;
-            const existing = (StyleResolver.getStyle(this.plugin, path) || {});
-            const finalStyle: FolderStyle = { ...existing };
-            if (this.modifiedFields.has('textColor')) {
-                if (this.folderStyle.textColor) finalStyle.textColor = this.folderStyle.textColor;
-                else delete finalStyle.textColor;
-            }
-            if (this.modifiedFields.has('textGradient')) {
-                finalStyle.textGradient = this.folderStyle.textGradient;
-            }
-            if (this.modifiedFields.has('textGradientEnd')) {
-                if (this.folderStyle.textGradientEnd) finalStyle.textGradientEnd = this.folderStyle.textGradientEnd;
-                else delete finalStyle.textGradientEnd;
-            }
-            if (this.modifiedFields.has('rainbowBrightness')) {
-                if (this.folderStyle.rainbowBrightness !== undefined) finalStyle.rainbowBrightness = this.folderStyle.rainbowBrightness;
-                else delete finalStyle.rainbowBrightness;
-            }
-            if (this.modifiedFields.has('isBold')) {
-                finalStyle.isBold = this.folderStyle.isBold;
-            }
-            if (this.modifiedFields.has('isItalic')) {
-                finalStyle.isItalic = this.folderStyle.isItalic;
-            }
-            if (this.modifiedFields.has('applyToSubfolders')) {
-                finalStyle.applyToSubfolders = this.folderStyle.applyToSubfolders;
-            }
-            if (this.modifiedFields.has('applyToFiles')) {
-                finalStyle.applyToFiles = this.folderStyle.applyToFiles;
-            }
-            if (Object.keys(finalStyle).length === 0) {
-                delete this.plugin.settings.customFolderColors[path];
-            } else {
-                this.plugin.settings.customFolderColors[path] = finalStyle;
-            }
-            await this.plugin.saveSettings();
-            void this.plugin.generateStyles();
-            this.close();
-        };
+        applyTxtBtn.onclick = () => void this.applyModifiedFields(
+            ['textColor', 'textGradientEnd', 'rainbowBrightness'],
+            ['textGradient', 'isBold', 'isItalic', 'applyToSubfolders', 'applyToFiles']
+        );
 
         const textPickerLabel = txtSection.createDiv({
             text: t("modal.color_picker.start_color"),
@@ -592,26 +512,20 @@ modifiedFields: Set<string>;
         }, { showAlpha: false });
 
         if (isRootFolder) {
-            const brightItem = gradEndSection.createDiv({ cls: 'cf-ap-slider-item' });
-            brightItem.setAttribute("title", t("modal.color_picker.brightness"));
-            const brightHead = brightItem.createDiv({ cls: 'cf-ap-slider-head' });
-            const brightIconWrap = brightHead.createSpan({ cls: 'cf-ap-slider-icon' });
-            obsidian.setIcon(brightIconWrap.createSpan({ cls: 'cf-ap-slider-svg' }), "sun");
-            brightIconWrap.createSpan({ text: t("modal.color_picker.brightness"), cls: 'cf-ap-slider-name' });
-            brightValLabel = brightHead.createSpan({ cls: 'cf-ap-slider-val' });
-
-            brightSlider = brightItem.createEl('input', { type: 'range', cls: 'cf-ap-range' });
-            brightSlider.min = '1'; brightSlider.max = '100';
-            brightSlider.value = String(this.folderStyle.rainbowBrightness !== undefined ? this.folderStyle.rainbowBrightness : 50);
-            brightValLabel.textContent = `${brightSlider.value}`;
-
-            brightSlider.addEventListener('input', () => {
-                const val = parseInt(brightSlider.value);
-                this.folderStyle.rainbowBrightness = val;
-                this.modifiedFields.add('rainbowBrightness');
-                brightValLabel.textContent = `${val}`;
-                updatePreview();
+            const brightCtrl = this.createCompactSlider(gradEndSection, {
+                label: t("modal.color_picker.brightness"),
+                icon: "sun",
+                min: 1,
+                max: 100,
+                value: this.folderStyle.rainbowBrightness !== undefined ? this.folderStyle.rainbowBrightness : 50,
+                onChange: (val) => {
+                    this.folderStyle.rainbowBrightness = val;
+                    this.modifiedFields.add('rainbowBrightness');
+                    updatePreview();
+                }
             });
+            brightSlider = brightCtrl.input;
+            brightValLabel = brightCtrl.valueEl;
         }
 
         resetTxtBtn.onclick = () => {
@@ -646,64 +560,52 @@ modifiedFields: Set<string>;
         // Compact Icon Toolbar for Bold / Italic / Rainbow Gradient
         const typoBar = txtSection.createDiv({ cls: 'cf-ap-typo-bar' });
 
-        boldBtnEl = typoBar.createEl("button", {
-            type: "button",
-            cls: `cf-ap-typo-btn${this.folderStyle.isBold ? " is-active" : ""}`
-        });
-        obsidian.setIcon(boldBtnEl, "bold");
-        boldBtnEl.setAttribute("aria-label", t("modal.color_picker.bold_text"));
-        boldBtnEl.setAttribute("title", t("modal.color_picker.bold_text"));
-        boldBtnEl.onclick = () => {
-            const next = !this.folderStyle.isBold;
-            this.folderStyle.isBold = next;
-            this.modifiedFields.add('isBold');
-            boldBtnEl?.classList.toggle('is-active', next);
-            updatePreview();
-        };
-
-        italicBtnEl = typoBar.createEl("button", {
-            type: "button",
-            cls: `cf-ap-typo-btn${this.folderStyle.isItalic ? " is-active" : ""}`
-        });
-        obsidian.setIcon(italicBtnEl, "italic");
-        italicBtnEl.setAttribute("aria-label", t("modal.color_picker.italic_text"));
-        italicBtnEl.setAttribute("title", t("modal.color_picker.italic_text"));
-        italicBtnEl.onclick = () => {
-            const next = !this.folderStyle.isItalic;
-            this.folderStyle.isItalic = next;
-            this.modifiedFields.add('isItalic');
-            italicBtnEl?.classList.toggle('is-active', next);
-            updatePreview();
-        };
-
-        gradBtnEl = typoBar.createEl("button", {
-            type: "button",
-            cls: `cf-ap-typo-btn${this.folderStyle.textGradient ? " is-active" : ""}`
-        });
-        obsidian.setIcon(gradBtnEl, "rainbow");
-        gradBtnEl.setAttribute("aria-label", t("modal.color_picker.custom_rainbow"));
-        gradBtnEl.setAttribute("title", t("modal.color_picker.custom_rainbow"));
-        gradBtnEl.onclick = () => {
-            const value = !this.folderStyle.textGradient;
-            this.folderStyle.textGradient = value;
-            this.modifiedFields.add('textGradient');
-            gradBtnEl?.classList.toggle('is-active', value);
-            gradEndSection.setCssStyles({ display: value ? "flex" : "none" });
-            textPickerLabel.setCssStyles({ display: value ? "block" : "none" });
-            if (value) {
-                if (!this.folderStyle.textColor) {
-                    this.folderStyle.textColor = '#ffffff';
-                    this.modifiedFields.add('textColor');
-                    textPicker.setHex('#ffffff');
-                }
-                if (!this.folderStyle.textGradientEnd) {
-                    this.folderStyle.textGradientEnd = '#00ffff';
-                    this.modifiedFields.add('textGradientEnd');
-                    gradEndPicker.setHex('#00ffff');
-                }
+        boldBtnEl = this.createToggleIconButton(typoBar, {
+            icon: "bold",
+            label: t("modal.color_picker.bold_text"),
+            active: !!this.folderStyle.isBold,
+            onToggle: (next) => {
+                this.folderStyle.isBold = next;
+                this.modifiedFields.add('isBold');
+                updatePreview();
             }
-            updatePreview();
-        };
+        });
+
+        italicBtnEl = this.createToggleIconButton(typoBar, {
+            icon: "italic",
+            label: t("modal.color_picker.italic_text"),
+            active: !!this.folderStyle.isItalic,
+            onToggle: (next) => {
+                this.folderStyle.isItalic = next;
+                this.modifiedFields.add('isItalic');
+                updatePreview();
+            }
+        });
+
+        gradBtnEl = this.createToggleIconButton(typoBar, {
+            icon: "rainbow",
+            label: t("modal.color_picker.custom_rainbow"),
+            active: !!this.folderStyle.textGradient,
+            onToggle: (value) => {
+                this.folderStyle.textGradient = value;
+                this.modifiedFields.add('textGradient');
+                gradEndSection.setCssStyles({ display: value ? "flex" : "none" });
+                textPickerLabel.setCssStyles({ display: value ? "block" : "none" });
+                if (value) {
+                    if (!this.folderStyle.textColor) {
+                        this.folderStyle.textColor = '#ffffff';
+                        this.modifiedFields.add('textColor');
+                        textPicker.setHex('#ffffff');
+                    }
+                    if (!this.folderStyle.textGradientEnd) {
+                        this.folderStyle.textGradientEnd = '#00ffff';
+                        this.modifiedFields.add('textGradientEnd');
+                        gradEndPicker.setHex('#00ffff');
+                    }
+                }
+                updatePreview();
+            }
+        });
 
         // Quick Apply Buttons for Appearance
         // Icon selection tab info...
@@ -730,48 +632,17 @@ modifiedFields: Set<string>;
         icColorActions.setCssStyles({ display: "flex", gap: "6px" });
         const resetIcBtn = icColorActions.createEl("button", { text: t("modal.color_picker.icon_color_reset") });
         resetIcBtn.setCssStyles({ padding: "2px 6px", borderRadius: "4px", fontSize: "0.7em", border: "1px solid var(--background-modifier-border)", background: "none", color: "var(--text-muted)", cursor: "pointer" });
-        
+
         const applyIcBtn = icColorActions.createEl("button", { text: t("modal.color_picker.icon_color_apply") });
         applyIcBtn.setCssStyles({
             padding: "2px 8px", borderRadius: "4px", fontSize: "0.7em", fontWeight: "600",
             cursor: "pointer", border: "1px solid var(--interactive-accent)",
             background: "var(--interactive-accent)", color: "var(--text-on-accent)"
         });
-        applyIcBtn.onclick = async () => {
-            const path = this.item.path;
-            const existing = (StyleResolver.getStyle(this.plugin, path) || {});
-            const finalStyle: FolderStyle = { ...existing };
-            if (this.modifiedFields.has('iconId')) {
-                if (this.folderStyle.iconId) finalStyle.iconId = this.folderStyle.iconId;
-                else delete finalStyle.iconId;
-            }
-            if (this.modifiedFields.has('expandedIconId')) {
-                if (this.folderStyle.expandedIconId) finalStyle.expandedIconId = this.folderStyle.expandedIconId;
-                else delete finalStyle.expandedIconId;
-            }
-            if (this.modifiedFields.has('activeIconId')) {
-                if (this.folderStyle.activeIconId) finalStyle.activeIconId = this.folderStyle.activeIconId;
-                else delete finalStyle.activeIconId;
-            }
-            if (this.modifiedFields.has('iconColor')) {
-                if (this.folderStyle.iconColor) finalStyle.iconColor = this.folderStyle.iconColor;
-                else delete finalStyle.iconColor;
-            }
-            if (this.modifiedFields.has('applyToSubfolders')) {
-                finalStyle.applyToSubfolders = this.folderStyle.applyToSubfolders;
-            }
-            if (this.modifiedFields.has('applyToFiles')) {
-                finalStyle.applyToFiles = this.folderStyle.applyToFiles;
-            }
-            if (Object.keys(finalStyle).length === 0) {
-                delete this.plugin.settings.customFolderColors[path];
-            } else {
-                this.plugin.settings.customFolderColors[path] = finalStyle;
-            }
-            await this.plugin.saveSettings();
-            void this.plugin.generateStyles();
-            this.close();
-        };
+        applyIcBtn.onclick = () => void this.applyModifiedFields(
+            ['iconId', 'expandedIconId', 'activeIconId', 'iconColor'],
+            ['applyToSubfolders', 'applyToFiles']
+        );
 
         const icColorPickerContainer = icColorSection.createDiv();
         const icColorPicker = createVisualColorPicker(icColorPickerContainer, this.folderStyle.iconColor || this.folderStyle.hex || '#eb6f92', (hex) => {
@@ -790,91 +661,32 @@ modifiedFields: Set<string>;
 
         // Search & Filter Row
         let targetIconField: 'iconId' | 'expandedIconId' | 'activeIconId' = 'iconId';
-        
-        const stateSelector = ic.createDiv();
-        stateSelector.setCssStyles({
-            display: "flex", gap: "10px", marginBottom: "12px", background: "var(--background-secondary)",
-            padding: "4px", borderRadius: "8px", border: "1px solid var(--background-modifier-border)"
-        });
 
-        const makeBtn = (label: string) => {
-            const btn = stateSelector.createEl("button", { text: label });
-            btn.setCssStyles({
-                flex: "1", padding: "6px 0", background: "transparent", border: "none",
-                borderRadius: "6px", cursor: "pointer", fontSize: "0.85em",
-                color: "var(--text-muted)", transition: "all 0.15s ease"
-            });
-            return btn;
-        };
-
-        if (this.isFolder) {
-            const collapsedBtn = makeBtn("Collapsed Icon");
-            const expandedBtn = makeBtn("Expanded Icon");
-            
-            const updateStateBtns = () => {
-                collapsedBtn.setCssStyles({
-                    background: targetIconField === 'iconId' ? "var(--background-modifier-active)" : "transparent",
-                    color: targetIconField === 'iconId' ? "var(--text-normal)" : "var(--text-muted)",
-                    fontWeight: targetIconField === 'iconId' ? "600" : "normal"
-                });
-                expandedBtn.setCssStyles({
-                    background: targetIconField === 'expandedIconId' ? "var(--background-modifier-active)" : "transparent",
-                    color: targetIconField === 'expandedIconId' ? "var(--text-normal)" : "var(--text-muted)",
-                    fontWeight: targetIconField === 'expandedIconId' ? "600" : "normal"
-                });
-            };
-            
-            collapsedBtn.onclick = () => {
-                targetIconField = 'iconId';
-                updateStateBtns();
+        const stateBar = this.createSegmentedControl(
+            ic,
+            this.isFolder
+                ? [
+                    { value: "iconId", label: "Collapsed Icon", icon: "folder-closed" },
+                    { value: "expandedIconId", label: "Expanded Icon", icon: "folder-open" }
+                ]
+                : [
+                    { value: "iconId", label: "Default Icon", icon: "file" },
+                    { value: "activeIconId", label: "Active / Open Icon", icon: "sparkles" }
+                ],
+            targetIconField,
+            (val) => {
+                targetIconField = val as 'iconId' | 'expandedIconId' | 'activeIconId';
                 renderIcons(searchInput.value, filterSelect.value);
-            };
-            
-            expandedBtn.onclick = () => {
-                targetIconField = 'expandedIconId';
-                updateStateBtns();
-                renderIcons(searchInput.value, filterSelect.value);
-            };
-            
-            updateStateBtns();
-        } else {
-            const defaultBtn = makeBtn("Default Icon");
-            const activeBtn = makeBtn("Active / Open Icon");
-
-            const updateFileStateBtns = () => {
-                defaultBtn.setCssStyles({
-                    background: targetIconField === 'iconId' ? "var(--background-modifier-active)" : "transparent",
-                    color: targetIconField === 'iconId' ? "var(--text-normal)" : "var(--text-muted)",
-                    fontWeight: targetIconField === 'iconId' ? "600" : "normal"
-                });
-                activeBtn.setCssStyles({
-                    background: targetIconField === 'activeIconId' ? "var(--background-modifier-active)" : "transparent",
-                    color: targetIconField === 'activeIconId' ? "var(--text-normal)" : "var(--text-muted)",
-                    fontWeight: targetIconField === 'activeIconId' ? "600" : "normal"
-                });
-            };
-
-            defaultBtn.onclick = () => {
-                targetIconField = 'iconId';
-                updateFileStateBtns();
-                renderIcons(searchInput.value, filterSelect.value);
-            };
-
-            activeBtn.onclick = () => {
-                targetIconField = 'activeIconId';
-                updateFileStateBtns();
-                renderIcons(searchInput.value, filterSelect.value);
-            };
-
-            updateFileStateBtns();
-        }
+            }
+        );
+        stateBar.addClass("cf-ic-state-bar");
 
         const searchRow = ic.createDiv();
         searchRow.setCssStyles({ display: "flex", gap: "8px", marginBottom: "12px", alignItems: "center" });
-        
+
         const searchInputWrap = searchRow.createDiv();
         searchInputWrap.setCssStyles({ position: "relative", flex: "1" });
-        
+
         const searchInput = searchInputWrap.createEl("input", { type: "text" });
         searchInput.setCssStyles({
             width: "100%", padding: "7px 12px 7px 34px", borderRadius: "7px",
@@ -883,7 +695,7 @@ modifiedFields: Set<string>;
             fontSize: "0.85em", boxSizing: "border-box"
         });
         searchInput.placeholder = t("modal.color_picker.search_placeholder");
-        
+
         const searchIcon = searchInputWrap.createDiv();
         searchIcon.setCssStyles({
             position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)",
@@ -1218,26 +1030,26 @@ modifiedFields: Set<string>;
         });
         const saveTitle = saveSection.createDiv({ text: t("modal.color_picker.save_current_style") });
         saveTitle.setCssStyles({ fontSize: "0.75em", fontWeight: "700", color: "var(--text-muted)", marginBottom: "8px", textTransform: "uppercase" });
-        
+
         const saveRow = saveSection.createDiv();
         saveRow.setCssStyles({ display: "flex", gap: "8px" });
-        
+
         const newPresetInput = saveRow.createEl("input", { type: "text" });
         newPresetInput.placeholder = t("modal.color_picker.preset_placeholder");
         newPresetInput.setCssStyles({ flex: "1", fontSize: "0.85em", padding: "6px 10px", borderRadius: "6px", border: "1px solid var(--background-modifier-border)", background: "var(--background-primary)" });
-        
+
         const savePresetBtn = saveRow.createEl("button", { text: t("modal.color_picker.save_style") });
         savePresetBtn.setCssStyles({ padding: "6px 12px", fontSize: "0.8em", fontWeight: "600", color: "var(--text-on-accent)", background: "var(--interactive-accent)", borderRadius: "6px", border: "none", cursor: "pointer" });
-        
+
         savePresetBtn.onclick = async () => {
             const name = newPresetInput.value.trim();
             if (!name) return;
             if (!this.plugin.settings.presets) this.plugin.settings.presets = {};
-            
+
             const path = this.item.path;
             const existing = (StyleResolver.getStyle(this.plugin, path) || {});
             const finalStyle: FolderStyle = { ...existing };
-            
+
             for (const key of this.modifiedFields) {
                 const val = (this.folderStyle as unknown as Record<string, unknown>)[key];
                 if (val === undefined || val === null || val === '') {
@@ -1246,7 +1058,7 @@ modifiedFields: Set<string>;
                     (finalStyle as unknown as Record<string, unknown>)[key] = val;
                 }
             }
-            
+
             this.plugin.settings.presets[name] = finalStyle;
             await this.plugin.saveSettings();
             this.onOpen();
@@ -1286,7 +1098,7 @@ modifiedFields: Set<string>;
             const path = this.item.path;
             const existing = (StyleResolver.getStyle(this.plugin, path) || {});
             const finalStyle: FolderStyle = { ...existing };
-            
+
             for (const key of this.modifiedFields) {
                 const val = (this.folderStyle as unknown as Record<string, unknown>)[key];
                 if (val === undefined || val === null || val === '') {
@@ -1295,7 +1107,7 @@ modifiedFields: Set<string>;
                     (finalStyle as unknown as Record<string, unknown>)[key] = val;
                 }
             }
-            
+
             if (Object.keys(finalStyle).length === 0) {
                 delete this.plugin.settings.customFolderColors[path];
             } else {
@@ -1311,6 +1123,42 @@ modifiedFields: Set<string>;
 
         // Activate correct tab
         this._switchTab(this.activeTab, tabBtns, tabPanels);
+    }
+
+    private async applyModifiedFields(
+        optionalFields: ReadonlyArray<keyof FolderStyle>,
+        directFields: ReadonlyArray<keyof FolderStyle>
+    ): Promise<void> {
+        const path = this.item.path;
+        const existing = StyleResolver.getStyle(this.plugin, path) || {};
+        const finalStyle: FolderStyle = { ...existing };
+        const styleRecord = finalStyle as unknown as Record<string, unknown>;
+        const sourceRecord = this.folderStyle as unknown as Record<string, unknown>;
+
+        for (const field of optionalFields) {
+            const key = field as string;
+            if (!this.modifiedFields.has(key)) continue;
+            const val = sourceRecord[key];
+            if (val !== undefined && val !== '') {
+                styleRecord[key] = val;
+            } else {
+                delete styleRecord[key];
+            }
+        }
+        for (const field of directFields) {
+            const key = field as string;
+            if (!this.modifiedFields.has(key)) continue;
+            styleRecord[key] = sourceRecord[key];
+        }
+
+        if (Object.keys(finalStyle).length === 0) {
+            delete this.plugin.settings.customFolderColors[path];
+        } else {
+            this.plugin.settings.customFolderColors[path] = finalStyle;
+        }
+        await this.plugin.saveSettings();
+        void this.plugin.generateStyles();
+        this.close();
     }
 
     _switchTab(id: string, tabBtns?: Record<string, HTMLElement>, tabPanels?: Record<string, HTMLElement>) {
