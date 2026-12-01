@@ -76,14 +76,13 @@ export abstract class BaseCfModal extends obsidian.Modal {
         const wrap = parent.createDiv({ cls: 'cf-ap-slider-item' });
         wrap.setAttribute('title', opts.label);
 
-        const head = wrap.createDiv({ cls: 'cf-ap-slider-head' });
-        const left = head.createSpan({ cls: 'cf-ap-slider-icon' });
+        const left = wrap.createSpan({ cls: 'cf-ap-slider-icon' });
         if (opts.icon) {
             obsidian.setIcon(left.createSpan({ cls: 'cf-ap-slider-svg' }), opts.icon);
         }
         left.createSpan({ text: opts.label, cls: 'cf-ap-slider-name' });
 
-        const valueEl = head.createSpan({ text: `${opts.value}${unit}`, cls: 'cf-ap-slider-val' });
+        const valueEl = wrap.createSpan({ text: `${opts.value}${unit}`, cls: 'cf-ap-slider-val' });
         const input = wrap.createEl('input', { type: 'range', cls: 'cf-ap-range' });
         input.min = String(opts.min);
         input.max = String(opts.max);

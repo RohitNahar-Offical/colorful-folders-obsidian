@@ -186,7 +186,7 @@ Explicit user selections (`fileStyle.iconId` / `customStyle.iconId`) must uncond
 Never store unbounded SVGs, data URIs, or vector tokens in plain Maps; always use bounded `LRUCache` to cap maximum memory footprint. *(Incident #35)*
 
 **RULE 5.10: Atomic Clean Across Storage Layers.**
-When resetting or hard cleaning (`hardReset()`), purge both vault (`.obsidian/icons`) and plugin (`colorful-folders/icons`) directories (accounting for pack aliases via `IconPackIndex.matchesPackId`), clear in-memory dictionaries and caches, reset `lastVersion` only as appropriate for changelog re-display, and synchronously unmount live DOM nodes. *(Incident #34, #56, #57)*
+When resetting or hard cleaning (`hardReset()`), purge both vault (`.obsidian/icons`) and plugin (`colorful-folders/icons`) directories in parallel via `clearAllIconPacksAndCustomIcons(true)` (accounting for pack aliases via `IconPackIndex.matchesPackId`), clear in-memory dictionaries and caches, reset settings & regenerate styles immediately, and restore baseline packs asynchronously via `restoreBaselinePacksInBackground()`. *(Incident #34, #56, #57)*
 
 **RULE 5.11: Native Icon Grid ViewBox Detection.**
 Never assume all SVG icon packs use `24x24` viewBoxes. Check `data.info?.height` or pack prefixes (`bi`, `octicon`) before defaulting viewBox dimensions when importing Iconify JSON sets. A `16x16` vector placed in a `0 0 24 24` viewBox causes off-centering and scale loss. *(Incident #39)*

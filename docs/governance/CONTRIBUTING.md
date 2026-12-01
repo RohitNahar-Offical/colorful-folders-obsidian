@@ -105,18 +105,24 @@ To add a featured pack (like "Remix Icons"):
 | `AdoptedStyleSheetService.ts` | Multi-window `document.adoptedStyleSheets` CSS manager |
 | `StyleGenerator.ts` | Recursive CSS engine & traversal |
 | `ColorResolver.ts` | Core mathematical colors, opacity, and text contrast resolving |
-| `StyleResolver.ts` | High-level `EffectiveStyle` compilation & `FolderTrie` path lookup helper |
-| `BaseCssGenerator.ts` | Renders base global base, interactive dividers, and stealth CSS properties |
+| `StyleResolver.ts` | High-level `EffectiveStyle` compilation & `customFolderColorsMap` path lookup helper |
+| `BaseCssGenerator.ts` | Renders base global CSS, interactive dividers, and stealth CSS properties |
+| `CssGrouper.ts` | Lazy CSS rule deduplication (`addLazy`) and `:is()` path selector compaction |
+| `RainbowManager.ts` | Multi-stop gradient & rainbow root text generator |
 | `VaultUtils.ts` | Pure functions for Vault traversal caches and item counting |
-| `IconRepository.ts` | Core 4-tier icon resolution engine, stemming, and LRU cache coordinator |
-| `IconPackIndex.ts` | In-memory $O(1)$ pack lookup index with `PACK_PRIORITY` tie-breaking |
+| `IconRepository.ts` | Multi-tier icon resolution engine (`0`–`5`), stemming, and LRU cache coordinator |
+| `IconRuleSet.ts` | Custom user icon rule parser and priority matcher |
+| `IconPackIndex.ts` | In-memory $O(1)$ pack lookup index with `PACK_PRIORITY` tie-breaking & fuzzy search |
 | `CategoryTrie.ts` | Multi-word initial character prefix candidate trie for category rules |
-| `LRUCache.ts` | Bounded $O(1)$ Least-Recently-Used cache with `Map` key reordering |
+| `LRUCache.ts` | Bounded $O(1)$ Least-Recently-Used cache backed by `Int32Array` doubly-linked pointers |
 | `IconManager.ts` | Rendering facade & SVG normalization |
 | `AIIconClassifier.ts` | LLM context-aware classification & candidate synonym matcher |
-| `DividerManager.ts` | DOM reconciliation for dividers |
-| `ColorPickerModal.ts` | Primary manual styling UI |
-| `DividerModal.ts` | Divider & section configuration |
+| `AnimatedIconService.ts` | Facade coordinating `src/services/animation/` (SMIL, viewport & playback) |
+| `DividerManager.ts` | DOM reconciliation for interactive dividers |
+| `BaseCfModal.ts` | Shared OOP modal base (`createSegmentedControl`, `createCompactSlider`, `createToggleIconButton`, `renderIconInto`) |
+| `VirtualizedIconGrid.ts` | Virtualized icon grid with cached dimensions & offscreen SMIL pausing |
+| `ColorPickerModal.ts` | Primary manual styling UI (2-column Appearance, Icons, Inheritance, Presets) |
+| `DividerModal.ts` | Divider & section configuration (2-column bento layout, live preview, thickness slider, Pill toggle) |
 
 ---
 

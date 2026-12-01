@@ -12,7 +12,7 @@ Use this to instantly know WHICH file to edit for any task.
 → Edit `src/core/StyleGenerator.ts` inside `traverse()`. Custom icons use CSS Data-URIs on `::before` pseudo-elements.
 
 ## "I want to add or modify a setting"
-→ Edit `src/common/types.ts` (add to `ColorfulFoldersSettings`) + `src/common/constants.ts` (add default) + appropriate section in `src/ui/settings/` (`GeneralSettingSection.ts`, `AISettingSection.ts`, `AdvancedSettingSection.ts`, etc.) and `src/ui/SettingTab.ts`.
+→ Edit `src/common/types.ts` (add to `ColorfulFoldersSettings`) + `src/common/constants.ts` (add default) + appropriate section in `src/ui/settings/` (`GeneralSettingSection.ts`, `IconSettingSection.ts`, `FeaturesSettingSection.ts`, `AISettingSection.ts`, `PrivacySettingSection.ts`) and `src/ui/SettingTab.ts`.
 
 ## "I want to change icon resolution rules, pack priority hierarchy, auto-download, or SVG Data URIs"
 → Edit `src/core/IconRepository.ts` (Tiers resolution logic), `src/core/IconRuleSet.ts` (custom user rule parser, operator matching modes `contains`/`exact`/`starts_with`/`ends_with`/`regex`, target scoping `folders`/`files`/`all`, native string matching, O(1) exact map, and LRU cache), `src/ui/settings/IconSettingSection.ts` (CSS Grid rule table, scope & mode dropdowns, and Icon Pack Priority Hierarchy reordering UI), `src/core/IconPackIndex.ts` (O(1) pack index with priority-aware `exactMap`, `coreMap`, and `suffixMap`), `src/core/CategoryTrie.ts` (Trie candidate matching with 512 LRU cache), `src/common/LRUCache.ts` (LRU caches), or `src/core/IconManager.ts` (facade wrapper). Raw & encoded Data-URIs are generated in `IconRepository.ts` and rendered via CSS in `StyleGenerator.ts`.
@@ -39,27 +39,30 @@ Use this to instantly know WHICH file to edit for any task.
 → Edit `src/core/StyleGenerator.ts`.
 
 ## "I want to fix Notebook Navigator compatibility"
-→ Edit `src/integrations/NotebookNavigator.ts`. Read `docs/NOTEBOOK_NAVIGATOR.md` for architecture details.
+→ Edit `src/integrations/NotebookNavigator.ts`. Read `../integrations/NOTEBOOK_NAVIGATOR.md` for architecture details.
 
 ## "I want to change Outline pane or in-note heading synchronization"
 → Edit `src/integrations/OutlineSync.ts`. Configured in `src/ui/settings/FeaturesSettingSection.ts`.
 
 ## "I want to change Tag pane or in-note tag synchronization"
 → Edit `src/integrations/TagColorSync.ts`. Configured in `src/ui/settings/FeaturesSettingSection.ts`.
-## "I want to change section dividers (Zero-DOM)"
-→ Edit `src/core/DividerManager.ts` (`data-cf-divider` attribute tagging) & `src/core/BaseCssGenerator.ts` (pseudo-element divider CSS).
+## "I want to change section dividers"
+→ Edit `src/core/DividerManager.ts` (`.cf-interactive-divider` DOM reconciliation via `data-divider-target` & `data-divider-key`) & `src/core/BaseCssGenerator.ts` / `styles.css`.
 
 ## "I want to fix build or linter errors"
 → Check `src/common/types.ts` for interface mismatches or package versions in `package.json`. Run `npm run build` and `npm run lint`.
 
 ## "I want to add or change a user-facing UI string"
-→ Edit `src/lang/locale/en.ts` to add the key, then add the translated equivalent in ALL locale files (`sk.ts`, `de.ts`, `es.ts`, `fr.ts`, `ja.ts`, `zh-cn.ts`, `zh-tw.ts`). Replace hardcoded strings with `t("your.key")`. See `docs/LOCALIZATION.md` for full workflow.
+→ Edit `src/lang/locale/en.ts` to add the key, then add the translated equivalent in ALL locale files (`sk.ts`, `de.ts`, `es.ts`, `fr.ts`, `ja.ts`, `zh-cn.ts`, `zh-tw.ts`). Replace hardcoded strings with `t("your.key")`. See `../integrations/LOCALIZATION.md` for full workflow.
 
 ## "I want to add a new language"
-→ Create `src/lang/locale/<code>.ts`, export a default object with all keys from `en.ts`, and register it in `src/lang/helpers.ts` inside `localeMap`. Read `docs/LOCALIZATION.md`.
+→ Create `src/lang/locale/<code>.ts`, export a default object with all keys from `en.ts`, and register it in `src/lang/helpers.ts` inside `localeMap`. Read `../integrations/LOCALIZATION.md`.
 
-## "I want to change the Section Divider editor modal"
-→ Edit `src/ui/modals/DividerModal.ts` for UI settings and layout. For divider CSS logic, edit `src/core/BaseCssGenerator.ts`. All strings must use `t(...)`.
+## "I want to change the Section Divider, Color Picker, or shared Modal UI"
+→ Edit `src/ui/modals/BaseCfModal.ts` (shared segmented controls, compact sliders, toggle icon buttons, icon rendering), `src/ui/modals/DividerModal.ts` (2-column bento layout, live preview, line thickness slider, Pill toggle), `src/ui/modals/ColorPickerModal.ts` (2-column Appearance tab, `applyModifiedFields()`, `VirtualizedIconGrid`), and `styles.css`. All strings must use `t(...)`.
 
 ## "I want to change the Hover Message (popover) editor"
 → Edit `src/ui/modals/HoverMessageModal.ts`. All strings must use `t(...)`.
+
+## "I want to change Factory Reset / Hard Reset behavior"
+→ Edit `hardReset()`, `clearAllIconPacksAndCustomIcons()`, and `restoreBaselinePacksInBackground()` in `src/main.ts` (wired from `src/ui/settings/PrivacySettingSection.ts`).

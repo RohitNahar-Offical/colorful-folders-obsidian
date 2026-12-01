@@ -76,7 +76,7 @@ The currently active file is highlighted with a multi-layered static effect:
 - **Luminous Glow**: A path-synced `box-shadow` that creates a "light source" effect without looping keyframes.
  
 ### 📏 Radiant Path
-The connecting vertical trail is a strictly standardized `2px` solid line.
+The connecting vertical trail uses a user-defined solid line thickness (`pathLineThickness`, default: `3px`).
 - **Visual Stability**: By using a static thickness and color, we eliminate the "jitter" and "thinning" artifacts caused by CSS animation engines during scrolling.
 
 ---

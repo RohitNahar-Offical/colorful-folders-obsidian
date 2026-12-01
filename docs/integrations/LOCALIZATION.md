@@ -57,14 +57,14 @@ obsidian.moment.locale()
 
 | Locale Code | Language | File | Status |
 |:---|:---|:---|:---|
-| `en` | English | [`en.ts`](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/lang/locale/en.ts) | ✅ Source of truth (624 keys) |
-| `sk` | Slovak | [`sk.ts`](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/lang/locale/sk.ts) | ✅ Full — 624 keys |
-| `de` | German | [`de.ts`](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/lang/locale/de.ts) | ✅ Full — all keys |
-| `es` | Spanish | [`es.ts`](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/lang/locale/es.ts) | ✅ Full — all keys |
-| `fr` | French | [`fr.ts`](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/lang/locale/fr.ts) | ✅ Full — all keys |
-| `ja` | Japanese | [`ja.ts`](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/lang/locale/ja.ts) | ✅ Full — all keys |
-| `zh` / `zh-cn` | Simplified Chinese | [`zh-cn.ts`](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/lang/locale/zh-cn.ts) | ✅ Full — all keys |
-| `zh-tw` / `zh-hk` | Traditional Chinese | [`zh-tw.ts`](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/lang/locale/zh-tw.ts) | ✅ Full — all keys |
+| `en` | English | [`en.ts`](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/lang/locale/en.ts) | ✅ Source of truth (454 keys) |
+| `sk` | Slovak | [`sk.ts`](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/lang/locale/sk.ts) | ✅ Full — 454 keys |
+| `de` | German | [`de.ts`](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/lang/locale/de.ts) | ✅ Full — 454 keys |
+| `es` | Spanish | [`es.ts`](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/lang/locale/es.ts) | ✅ Full — 454 keys |
+| `fr` | French | [`fr.ts`](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/lang/locale/fr.ts) | ✅ Full — 454 keys |
+| `ja` | Japanese | [`ja.ts`](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/lang/locale/ja.ts) | ✅ Full — 454 keys |
+| `zh` / `zh-cn` | Simplified Chinese | [`zh-cn.ts`](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/lang/locale/zh-cn.ts) | ✅ Full — 454 keys |
+| `zh-tw` / `zh-hk` | Traditional Chinese | [`zh-tw.ts`](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/lang/locale/zh-tw.ts) | ✅ Full — 454 keys |
 
 ---
 
@@ -137,7 +137,8 @@ The following UI components have been fully refactored to use `t(...)`:
 | `FeaturesSettingSection.ts` | Live preview label, divider icon position dropdown, tag sync banner, Smart Connections setting, Notebook Navigator row accent border and row spacing |
 | `AISettingSection.ts` | Experimental banner, provider/URL/model settings, token overview, AI action buttons, vector embedding card, scanning notices |
 | `HoverMessageModal.ts` | Editor label, textarea placeholder, toolbar tooltips (bold/italic/code/link), live preview label, empty preview notice |
-| `DividerModal.ts` | All section headers, setting names/descs, alignment/pill/line style dropdowns, hover message button, footer buttons |
+| `DividerModal.ts` | Card headers, alignment/icon-position controls, pill mode toggle, line style/thickness/gaps, hover message button, footer buttons (via `BaseCfModal`) |
+| `ColorPickerModal.ts` | Tab labels, Appearance 2-column cards, slider labels, typography/gradient buttons, presets, inheritance options (via `BaseCfModal`) |
 | `PasswordModal.ts` | Password entry description |
 
 ---

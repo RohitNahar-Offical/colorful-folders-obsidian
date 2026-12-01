@@ -80,7 +80,7 @@ While not a direct security issue, a "Denial of Service" via a massive vault is 
 ### 🛡️ The Defense:
 - **User Privacy Confirmation**: AI icon classification requires explicit user confirmation (`aiKeyConfirmed`) via an interactive privacy modal before any vault file or folder names are transmitted.
 - **Custom Endpoint Scheme Validation**: Custom AI provider endpoints are strictly validated in `AIIconClassifier.ts` to require `https://` or `localhost`/`127.0.0.1`, preventing unencrypted plaintext transmission over public HTTP.
-- **Session Protection**: Passwords are stored in `data.json` for local session locking.
+- **Session Protection**: Vault lock passwords are stored as SHA-256 hashes (`vaultPasswordHash`, with legacy `vaultPassword` fallback) in `data.json` for local session locking.
 - **No Unintended Telemetry**: Vault structures and note content are never sent to external servers without user configuration.
 
 ---

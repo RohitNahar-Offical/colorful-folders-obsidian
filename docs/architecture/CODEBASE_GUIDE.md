@@ -1,6 +1,6 @@
 # 📖 The Ultimate Colorful Folders Codebase & Architecture Guide
 
-Welcome to the comprehensive technical documentation for **Colorful Folders**. This document explains **how the plugin works under the hood**, how data flows from storage to rendering, and provides a detailed breakdown of all **60 TypeScript source files** across the 6 core architectural subsystems.
+Welcome to the comprehensive technical documentation for **Colorful Folders**. This document explains **how the plugin works under the hood**, how data flows from storage to rendering, and provides a detailed breakdown of all **63 TypeScript source files** across the 6 core architectural subsystems.
 
 ---
 
@@ -27,7 +27,7 @@ graph TD
 
 ---
 
-## 📂 2. Comprehensive Subsystem & File Reference (51 TypeScript Files)
+## 📂 2. Comprehensive Subsystem & File Reference (63 TypeScript Files)
 
 ### 2.1 Core Subsystem (`src/core/`)
 
@@ -99,7 +99,7 @@ Compile-time type-safe multi-language system providing complete localization.
 | File | Purpose & Responsibilities |
 | :--- | :--- |
 | [helpers.ts](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/lang/helpers.ts) | Provides the strictly typed `t(key, vars)` translation helper, detects active Obsidian locale, and falls back to English. |
-| [en.ts](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/lang/locale/en.ts) | **Source of truth** language dictionary (`as const`). Defines 620+ translation keys. |
+| [en.ts](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/lang/locale/en.ts) | **Source of truth** language dictionary (`as const`). Defines 454 translation keys. |
 | [de.ts](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/lang/locale/de.ts) | German localization dictionary. |
 | [es.ts](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/lang/locale/es.ts) | Spanish localization dictionary. |
 | [fr.ts](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/lang/locale/fr.ts) | French localization dictionary. |
@@ -130,23 +130,25 @@ Main plugin entrypoint, settings tab, modular setting sections, modals, and cont
 
 | File | Purpose & Responsibilities | Key Components |
 | :--- | :--- | :--- |
-| [main.ts](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/main.ts) | Main plugin entry point (`ColorfulFoldersPlugin`). Initializes services, handles settings loading/saving (`loadSettings`/`saveSettings`), manages modular local icon storage (`localCustomIcons`, `loadLocalCustomIcons`, `saveLocalCustomIcons`), provides non-allocating O(1) icon getters (`getCustomIcon`, `getCustomIconsMap`), manages debounced style updates, consolidates container queries (`queryExplorerContainers`), synchronizes runtime settings across child modules (`syncRuntimeSettings`), and maintains `customFolderColorsMap`. | `onload()`, `onunload()`, `loadSettings()`, `saveSettings()`, `getCustomIcon()`, `getCustomIconsMap()`, `loadLocalCustomIcons()`, `queryExplorerContainers()`, `syncRuntimeSettings()` |
+| [main.ts](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/main.ts) | Main plugin entry point (`ColorfulFoldersPlugin`). Initializes services, handles settings loading/saving (`loadSettings`/`saveSettings`), runs parallel factory reset (`hardReset()`), manages modular local icon storage (`localCustomIcons`, `loadLocalCustomIcons`, `saveLocalCustomIcons`), provides non-allocating O(1) icon getters (`getCustomIcon`, `getCustomIconsMap`), manages debounced style updates, consolidates container queries (`queryExplorerContainers`), synchronizes runtime settings across child modules (`syncRuntimeSettings`), and maintains `customFolderColorsMap`. | `onload()`, `onunload()`, `loadSettings()`, `saveSettings()`, `hardReset()`, `getCustomIcon()`, `getCustomIconsMap()`, `loadLocalCustomIcons()`, `queryExplorerContainers()`, `syncRuntimeSettings()` |
 | [SettingTab.ts](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/ui/SettingTab.ts) | Plugin setting tab container in Obsidian's preferences window. Coordinates rendering of modular setting sections. | `display()` |
 | [MenuHelper.ts](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/ui/MenuHelper.ts) | Context menu integration. Prepends style, color, icon, and divider management items to file explorer right-click menus. | `addFileMenuItems()` |
+| [BaseCfModal.ts](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/ui/modals/BaseCfModal.ts) | Abstract OOP base class for `ColorPickerModal` and `DividerModal`, providing reusable segmented controls, compact sliders, toggle icon buttons, and icon rendering. | `createSegmentedControl()`, `createCompactSlider()`, `createToggleIconButton()`, `renderIconInto()` |
 | [ColorPicker.ts](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/ui/components/ColorPicker.ts) | Reusable color picker UI component with custom hex inputs and palette presets. | `render()` |
+| [VirtualizedIconGrid.ts](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/ui/components/VirtualizedIconGrid.ts) | High-performance virtualized icon grid component shared across icon-picking modals. | `render()` |
 | [SettingSection.ts](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/ui/settings/SettingSection.ts) | Abstract base class for all modular setting sections. Encapsulates protected `refreshTab()` template method, eliminating type-unsafe display casts across 23 sub-setting call sites. | `render()`, `refreshTab()` |
 | [GeneralSettingSection.ts](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/ui/settings/GeneralSettingSection.ts) | Renders color mode, palette selection, brightness, and opacity controls. | `render()` |
 | [IconSettingSection.ts](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/ui/settings/IconSettingSection.ts) | Renders auto-icon toggles, icon scale, default icon overrides, and custom icon rules. | `render()` |
 | [FeaturesSettingSection.ts](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/ui/settings/FeaturesSettingSection.ts) | Controls section dividers, text gradients, graph sync, and Notebook Navigator integration. | `render()` |
 | [AISettingSection.ts](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/ui/settings/AISettingSection.ts) | Configures LLM API providers (Gemini, Claude, OpenAI, Ollama), vector classification engines, and triggers auto-assign scans. | `render()` |
 | [PrivacySettingSection.ts](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/ui/settings/PrivacySettingSection.ts) | Manages privacy consent, data backup export/import, and style clearing. | `render()` |
-| [ColorPickerModal.ts](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/ui/modals/ColorPickerModal.ts) | Interactive modal for customizing folder colors, text styling, and custom icons. | `onOpen()` |
+| [ColorPickerModal.ts](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/ui/modals/ColorPickerModal.ts) | Interactive modal for customizing folder colors, text styling, custom icons, and partial-field batch application. | `onOpen()`, `applyModifiedFields()` |
 | [IconPickerModal.ts](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/ui/modals/IconPickerModal.ts) | Grid-based icon browser supporting search across thousands of installed icons. | `onOpen()` |
-| [DividerModal.ts](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/ui/modals/DividerModal.ts) | Modal for configuring section divider text, bridge line thickness, and pill label modes. | `onOpen()` |
+| [DividerModal.ts](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/ui/modals/DividerModal.ts) | 2-column bento modal for configuring section divider text, line thickness, pill mode toggle, and glassmorphism. | `onOpen()` |
 | [PasswordModal.ts](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/ui/modals/PasswordModal.ts) | Password authentication modal for protected operations. | `onOpen()` |
 | [ConfirmModal.ts](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/ui/modals/ConfirmModal.ts) | Confirmation dialog modal. | `onOpen()` |
 | [ChangelogModal.ts](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/ui/modals/ChangelogModal.ts) | Modal displaying plugin update release notes. | `onOpen()` |
-| [HoverMessageModal.ts](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/ui/modals/HoverMessageModal.ts) | Modal displaying hover tooltips and details. | `onOpen()` |
+| [HoverMessageModal.ts](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/src/ui/modals/HoverMessageModal.ts) | Modal displaying hover tooltips and Markdown popover editor with transparent header/footer. | `onOpen()` |
 
 ---
 

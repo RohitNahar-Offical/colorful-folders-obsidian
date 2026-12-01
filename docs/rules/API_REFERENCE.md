@@ -21,6 +21,7 @@
 | `saveSettings` | Persists data and triggers re-render | Selectively clears icon cache only when icon settings change |
 | `queryExplorerContainers` | Explorer container discovery | Queries native and third-party explorer elements across active documents |
 | `syncRuntimeSettings` | Submodule settings synchronization | Propagates active settings and palette text/icon pairs before style generation |
+| `hardReset` | Parallel factory reset | Wipes custom icon packs/icons in parallel, resets settings & styles, and restores baseline packs in background |
 | `lifecycleService` | Instance of `PluginLifecycleService` | Encapsulates document tracking, vault event listeners, and cleanup |
 
 ### `localCustomIcons: Record<string, string>`
@@ -119,7 +120,7 @@ HTML factory for the divider component.
 ## 4. `IconRepository` & `IconManager` (Tiered Icon Engine)
 
 ### `IconRepository`
-Core resolution engine supporting a 4-tier priority system (`Tier 1`: Pack Exact > `Tier 2`: Custom Rule > `Tier 3`: Category Rule > `Tier 4`: Stemmed Fuzzy Match).
+Core resolution engine supporting a 6-tier priority system (`Tier 0`: Exact Path/Wildcard > `Tier 1`: Pack Exact > `Tier 2`: Custom Rule > `Tier 3`: Category Rule > `Tier 4`: Stemmed Fuzzy Match > `Tier 5`: Contextual Semantic Fallback).
 
 - **`getAutoIconData(name: string, path?: string, isFile?: boolean): AutoIconData | null`**: Returns `AutoIconData` populated with `tier: 0 | 0.5 | 0.8 | 0.9 | 1 | 2 | 3 | 4` and `packSource`. Employs seeded variety hashing `hashString(seed !== 0 ? `${baseStr}#${seed}` : baseStr)` where `baseStr = path || name` when `autoIconVariety` is enabled. Rotates `match.emojis` and `match.lucides` so variety selections propagate to all fallback pack resolvers. Implements self-healing cache guards detecting changes to `customIconRules`, `varietySeed`, or `autoIconVariety`.
 - **`findIconInPacks(searchKey: string): string | null`**: Performs $O(1)$ pack lookup using `IconPackIndex` and `_findPackIconCache`.
@@ -229,21 +230,28 @@ Manages CSS injection directly into browser window `document.adoptedStyleSheets`
 Abstract base class for all setting tab sections.
 - **`protected refreshTab(): void`**: Type-safe tab refresh template method, encapsulating settings tab re-render without unsafe `any` casts.
 
-### `DividerModal`
-- **Purpose**: Per-divider configuration (text, icon, padding).
-- **UX**: Live-sync preview.
+### `BaseCfModal` (`src/ui/modals/BaseCfModal.ts`)
+Abstract OOP base class extending Obsidian `Modal`, shared by `DividerModal` and `ColorPickerModal`.
+- **Shared Controls**: `createSegmentedControl()`, `createCompactSlider()`, `createToggleIconButton()`, `renderIconInto()`.
 
-### `HoverMessageModal`
-- **Purpose**: Markdown-supported editor for popovers.
+### `DividerModal` (`src/ui/modals/DividerModal.ts`)
+- **Purpose**: Per-divider configuration (text, icon, alignment, color, line style, `dividerThickness`, `dividerPillMode` toggle, glassmorphism, left/right line gaps).
+- **Layout**: 2-column bento layout with live-sync preview header.
+
+### `HoverMessageModal` (`src/ui/modals/HoverMessageModal.ts`)
+- **Purpose**: Markdown-supported editor for popovers with transparent header/footer styling.
 - **Features**: Real-time rendering, link/tag suggester.
 
-### `ColorPickerModal`
+### `ColorPickerModal` (`src/ui/modals/ColorPickerModal.ts`)
 - **Purpose**: Central styling engine.
-- **Layout**: Tabbed interface (Appearance, Icon, Inheritance, Presets).
+- **Layout**: Tabbed interface (Appearance, Icon, Inheritance, Presets) with 2-column Appearance cards and `applyModifiedFields()` partial application.
 
-### `IconPickerModal`
+### `VirtualizedIconGrid` (`src/ui/components/VirtualizedIconGrid.ts`)
+- **Purpose**: High-performance virtualized icon grid component shared across `ColorPickerModal`, `DividerModal`, and `IconPickerModal`.
+
+### `IconPickerModal` (`src/ui/modals/IconPickerModal.ts`)
 - **Purpose**: Visual grid-based icon selector used in the Regex Builder.
-- **Sources**: Merges Lucide icons, `customIcons`, and `localFileSystemIcons` into one searchable grid.
+- **Sources**: Merges Lucide icons, `customIcons`, and `localFileSystemIcons` into one searchable `VirtualizedIconGrid`.
 - **Filtering**: Auto-generates pack filter options from icon ID prefixes (e.g., `lucide`, `remix`, `custom`).
 
 ---

@@ -42,7 +42,7 @@ graph TD
 ### The Pipeline Steps:
 1. **Lifecycle Orchestration**: `PluginLifecycleService` manages event listeners (`create`, `modify`, `delete`, `window-open`, `layout-change`, `css-change`), document tracking across workspace windows, non-blocking layout ready hooks (~0ms startup lag), and deferred idle background loading (`requestIdleCallback`). Vault modification listeners automatically detect external changes to `data.json` and custom icon files in `${configDir}/icons` for real-time PC and Mobile sync.
 2. **Native Selector Matching**: Relies directly on Obsidian's native `data-path="<path>"` dataset attributes on `.nav-folder-title`, `.nav-file-title`, and `.tree-item-self` elements. Zero DOM attributes are mutated by the plugin during boot, idle time, or layout changes, preventing dirty DOM layout flags.
-3. **State Resolution**: `StyleResolver.getEffectiveStyle(target, plugin)` calculates the visual state for every folder/file using `FolderTrie` for $O(\text{depth})$ path inheritance queries.
+3. **State Resolution**: `StyleResolver.getEffectiveStyle(target, plugin)` calculates the visual state for every folder/file using `customFolderColorsMap` for $O(\text{depth})$ path inheritance queries.
 4. **Flat Rule, Flyweight & Data URI CSS Generation**: `StyleGenerator.traverse()` builds complete flat CSS attribute rules (`.nav-folder-title[data-path="..."]`). Custom SVGs and auto-icons are encoded into SVG Data URIs (`-webkit-mask-image: url("data:image/svg+xml;utf8,...")`) targeting `::before` pseudo-elements. CodeMirror 6 and Reading mode tags in `TagColorSync` and outline heading levels in `OutlineSync` employ the **Flyweight Pattern**—structural shape and hover rules are declared once globally, with each tag or heading level binding dynamic CSS custom properties (`--cf-tag-*`, `--cf-h-*`). In-flight folder colors are shared directly to eliminate duplicate filesystem sweeps, and deterministic state-keyed memoization returns pre-compiled CSS strings in $O(1)$ time.
 5. **Programmatic Stylesheet Adoption**: `AdoptedStyleSheetService` updates the programmatic `CSSStyleSheet` instance via `sheet.replaceSync(css)`. The sheet is attached directly to `document.adoptedStyleSheets` across all workspace windows without creating `<style>` elements or overwriting other plugins' sheets.
 6. **Browser Execution**: The native browser CSS engine applies styles instantly with $O(1)$ overhead as items enter the viewport.
@@ -54,7 +54,7 @@ graph TD
 To protect vault synchronization (WebDAV, Obsidian Sync) from data loss and state resets caused by bloated `data.json` files when users download large icon packs:
 
 1. **Decoupled Asset Storage**: Custom icons and downloaded icon packs are stored as discrete JSON files in `.obsidian/plugins/colorful-folders/icons/` (`custom-icons.json`, `[pack-prefix].json`). `data.json` remains lightweight (~5KB baseline).
-2. **O(1) Template Node Cloning**: Modal UI elements (like `IconPickerModal`) use parsed SVG template element caching (`svgTemplateCache`) combined with native `templateSvg.cloneNode(true)` node cloning. This guarantees $O(1)$ DOM element construction and bypasses repeated `createContextualFragment` DOMParser invocations.
+2. **O(1) Template Node Cloning**: Modal UI elements (like `VirtualizedIconGrid` in `IconPickerModal`, `ColorPickerModal`, and `DividerModal`) use cached SVG template parsing (`svgTemplateCache` in `BaseCfModal` / `VirtualizedIconGrid`) combined with native `templateSvg.cloneNode(true)` node cloning. This guarantees $O(1)$ DOM element construction and bypasses repeated `createContextualFragment` DOMParser invocations.
 3. **Self-Check & Auto-Detection Engine**: `IconSettingSection` includes an automated self-check engine that scans local vault assets, detects all installed icon pack aliases (`tb-`, `si-`, `fa-`, `ri-`, local SVGs), repairs icon index registrations, and reports installed pack counts accurately.
 4. **O(1) Non-Allocating Lookups**: High-frequency rendering routines call `plugin.getCustomIcon(id)` directly against `this.localCustomIcons` in memory. This eliminates millions of intermediate object property copies (`Object.assign({}, ...)`) during tree rendering and scrolling.
 5. **Index & Cache Stability**:
@@ -142,11 +142,11 @@ Opacity is determined by a fixed mathematical progression:
 | Depth | Opacity | Formula |
 |:---:|:---:|:---|
 | 0 (Root) | **50%** | `rootOpacity ?? 0.50` |
-| 1 | **40%** | `baseOp - (1 × 0.10)` |
-| 2 | **30%** | `baseOp - (2 × 0.10)` |
-| 3 | **20%** | `baseOp - (3 × 0.10)` |
-| 4 | **10%** | `baseOp - (4 × 0.10)` |
-| 5+ | **5%** | Hard floor — never invisible |
+| 1 | **40%** | `subfolderOpacity ?? 0.40` |
+| 2 | **32%** | `(subfolderOpacity ?? 0.40) - (1 × 0.08)` |
+| 3 | **24%** | `(subfolderOpacity ?? 0.40) - (2 × 0.08)` |
+| 4 | **16%** | `(subfolderOpacity ?? 0.40) - (3 × 0.08)` |
+| 5+ | **5%** | Hard floor (applied when `< 0.10`) — never invisible |
 
 ---
 
@@ -427,7 +427,7 @@ All SVG transformations and resolutions run through bounded $O(1)$ `LRUCache(204
 
 ### 4.2 Reconciliation Strategy (Zero-Touch Hashing)
 - Existing `.cf-interactive-divider` nodes are indexed by their target path (`data-divider-target`).
-- Compares a comprehensive `configKey` hash (`name_color_isUpper_alignment_glass_lineStyle_pillMode_icon_...`).
+- Compares a comprehensive `configKey` hash (`name_color_isUpper_alignment_glass_lineStyle_dividerThickness_pillMode_icon_...`).
 - When the configuration has not changed, the existing DOM element is preserved untouched—eliminating redundant DOM teardowns and repaints.
 
 ### 4.3 Decoupling from Virtualized Lists (Notebook Navigator)
@@ -507,7 +507,7 @@ All user-facing strings across every setting panel, modal, notice, and tooltip a
 | File | Role |
 |:---|:---|
 | `src/lang/helpers.ts` | `t()` translation function, `getLanguage()` detection, `localeMap` registry |
-| `src/lang/locale/en.ts` | **Source of truth** — 624+ keys, all typed `as const` |
+| `src/lang/locale/en.ts` | **Source of truth** — 454 keys, all typed `as const` |
 | `src/lang/locale/sk.ts` | Slovak (full coverage) |
 | `src/lang/locale/de.ts` | German (full coverage) |
 | `src/lang/locale/es.ts` | Spanish (full coverage) |
@@ -537,7 +537,7 @@ t("notice.vector_progress", { engineName: "Built-in", pct: 42, completed: 420, t
 // → "⏳ Built-in: 42% (420/1000 items processed)..."
 ```
 
-For full documentation: [`docs/LOCALIZATION.md`](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/docs/LOCALIZATION.md).
+For full documentation: [`docs/integrations/LOCALIZATION.md`](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/docs/integrations/LOCALIZATION.md).
 
 ---
 

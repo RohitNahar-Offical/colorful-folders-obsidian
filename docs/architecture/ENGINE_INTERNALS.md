@@ -39,7 +39,7 @@ The Zero-DOM engine uses flat attribute selectors to target file explorer items 
 - `.nav-file-title[data-path="..."] .nav-file-title-content::before`: File icon rendered via SVG Data URI mask.
 
 ### 📏 Section Dividers
-- `.cf-has-divider[data-cf-divider="true"]::before`: Section divider bridge line and pill label.
+- `.cf-has-divider > .cf-interactive-divider` (`.cf-divider-bridge` flex row with `.cf-divider-line` + `.cf-divider-chip` / `.is-pill` / `.is-glass`), reconciled by `DividerManager` via `data-divider-target` and `data-divider-key`.
 
 ---
 
@@ -122,7 +122,7 @@ graph TD
 
 ### 3.7 Visual Styling Decoupling & CSS Compaction (`src/core/StyleGenerator.ts`, `src/core/CssGrouper.ts`)
 - **Strict Text/Icon Decoupling (Incident #43)**: Text and Icon color logic evaluate independently. When the user selects `colorText: "none"` or `colorText: "files"`, text is reverted to `var(--text-normal)`, but icons and collapse chevrons (`collapseSels`) remain bound to the resolved icon color (`effFolderIconColor`), retaining assigned palette colors.
-- **CSS Custom Property Exposure**: Exposes `--cf-icon-color: ${effFolderIconColor}` on `.nav-folder-title` and `--cf-icon-color: ${effFileIconColor}` on `.nav-file-title` so that DOM-injected icon wrappers (`.cf-icon-wrapper`, `.cf-live-animated-icon`) inherit icon colors cleanly with fallback `var(--cf-icon-color, inherit)`.
+- **CSS Custom Property Exposure**: Exposes `--cf-icon-color: ${effFolderIconColor}` on `.nav-folder-title` and `--cf-icon-color: ${effFileIconColor}` on `.nav-file-title` so that live animated icon elements (`.cf-live-animated-icon`) inherit icon colors cleanly with fallback `var(--cf-icon-color, inherit)`.
 - **`CssGrouper` Precision Keys**: Signature keys for batched CSS rules include all differentiating sub-properties (`folderRow_${color.hex}_${effFolderIconColor}_...` and `fileRow_${color.hex}_${effFileIconColor}_...`) to prevent style bleed between items that share the same background tint but have distinct icon colors.
 
 ### 3.8 Animated Icon Pre-Registration & Zero-DOM Scroll Pipeline (`src/services/AnimatedIconService.ts` & `src/services/animation/`)

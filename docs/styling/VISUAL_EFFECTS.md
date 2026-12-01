@@ -7,7 +7,7 @@
 
 ## 0.1 The Structural Foundation
 Before any visual effects (glows, paths, tints) are applied, the plugin enforces a rigid **Structural Grid** in `styles.css`. This ensures that "Eye Candy" doesn't lead to layout instability.
-- **Strict 32px Verticality**: Every row in the explorer is locked to exactly 32px. This prevents the "shivering" effect when complex glows or icons are toggled.
+- **Consistent Row Geometry**: Explorer rows use a consistent layout rhythm (configurable via `folderSpacing` and theme density) to prevent "shivering" when complex glows or icons are toggled.
 - **Fixed-Width Icon Locking**: Collapse arrows and folder icons are pinned to a 20px flex-container. This prevents text from jumping horizontally when folders are expanded.
 
 ## 1. Radiant Path and Luminous Selection
@@ -93,24 +93,26 @@ finalTintOp = max(settings.tintOpacity, depth === 0 ? 0.12 : 0.05)
 - At **all deeper levels**, the minimum is **5%** opacity.
 - The user's `tintOpacity` slider acts as a global minimum and can raise these values, but never lower them below the floor.
 
-### 📉 Depth-Based Opacity Fading (The "10% Drop" Ceiling)
+### 📉 Depth-Based Opacity Fading (8% Drop Per Subfolder Level)
 
-By default, the plugin applies a **10% opacity reduction** for each step deeper you navigate into the folder hierarchy. Assuming a default root folder opacity of **50% (0.50)**, the mathematical fade chart looks like this:
+At depth 0 (root folders), opacity uses `rootOpacity` (default **50% / 0.50**, or `1.0` in `solid` mode). For subfolders (`depth >= 1`), opacity starts from `subfolderOpacity` (default **40% / 0.40**) and drops by **8% (0.08)** per nesting level (`startOp - ((depth - 1) * 0.08)`), clamping to a **5% (0.05)** floor when `< 0.10`:
 
-*   **Root Folder (Depth 0):** `50%` opacity
-*   **1st Level Subfolder:** `40%` opacity (-10%)
-*   **2nd Level Subfolder:** `30%` opacity (-10%)
-*   **3rd Level Subfolder:** `20%` opacity (-10%)
-*   **4th Level Subfolder:** `10%` opacity (-10%)
-*   **5th Level Subfolder & Deeper:** `5%` opacity *(Hits the hard floor limit to prevent invisibility)*
+*   **Root Folder (Depth 0):** `50%` opacity (`rootOpacity`)
+*   **1st Level Subfolder (Depth 1):** `40%` opacity (`subfolderOpacity`)
+*   **2nd Level Subfolder (Depth 2):** `32%` opacity (-8%)
+*   **3rd Level Subfolder (Depth 3):** `24%` opacity (-8%)
+*   **4th Level Subfolder (Depth 4):** `16%` opacity (-8%)
+*   **5th Level Subfolder & Deeper:** `5%` opacity *(Hits the hard floor when `< 10%` to prevent invisibility)*
 
 > [!NOTE]
-> **Inheritance:** If you manually set a parent folder's opacity lower than 50% (e.g., 30%), the subfolders will start fading from that 30% mark instead, dropping by 10% each level until they hit the 5% floor.
+> **Inheritance:** If a parent folder sets a lower `opacity`, subfolders start fading from `Math.min(subfolderOpacity, inheritedOpacity)` and drop by 8% each level until hitting the 5% floor.
 
 > [!IMPORTANT]
 > The container tint color is resolved from the **child folder's own color** — not from the grandparent. This ensures `People` (yellow) shows a yellow tint over its files, even if it is nested inside `Dots` (green).
 
 ---
+
+## 6. Color Assignment Strategies
 
 - 🌈 **Sequential (Cycle)**: Uses the item's index in the list. Creates a rainbow flow.
 - 🎯 **Deterministic (File Hashing)**: Uses `hashString(filename) % length`. Ensures a file keeps its color even when moved.

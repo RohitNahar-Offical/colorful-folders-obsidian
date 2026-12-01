@@ -88,24 +88,24 @@ Representing the `data.json` structure. Defined in `src/common/types.ts`.
 | `outlineSyncEnabled` | `boolean` | Synchronizes Outline Pane table of contents heading items with active palette colors. |
 | `noteHeadingsSyncEnabled` | `boolean` | Synchronizes in-note H1–H6 Markdown rendered and Live Preview editor headings with active palette colors. |
 | **AI Icon Classification** | | |
-| `aiProvider` | `string` | Selected provider (`gemini`, `claude`, `ollama`, `openai`, or `custom`). |
-| `aiApiKey` | `string` | User API Key for Gemini, Claude, or OpenAI. |
+| `aiProvider` | `'ollama' \| 'custom'` | Selected provider (`ollama` or `custom` OpenAI-compatible endpoint). |
+| `aiApiKey` | `string` | User API Key for custom OpenAI-compatible LLM endpoints. |
 | `aiModelName` | `string` | Target LLM model name (e.g. `gemini-2.5-flash`, `gpt-4o-mini`). |
 | `aiOllamaEndpoint` | `string` | Base URL for local Ollama service (`http://localhost:11434`). |
 | `aiCustomEndpoint` | `string` | Custom OpenAI-compatible API endpoint URL. |
 | `aiKeyConfirmed` | `boolean` | Privacy confirmation modal consent flag. |
 | `aiIncludeFiles` | `boolean` | Enables AI classification for `.md` note files in addition to folders. |
-| `aiIncludeContent` | `boolean` | When true, AI reads file content snippets, tags, and frontmatter for richer context. |
+| `aiIncludeContentContext` | `boolean` | When true, AI reads file content snippets, tags, and frontmatter for richer context. |
 | **Vector Embedding Engine** | | |
-| `embeddingEngine` | `string` | `"builtin"` (zero-dependency local vector model) or `"custom"` (Ollama / local API). |
+| `embeddingEngine` | `'builtin' \| 'custom'` | `"builtin"` (zero-dependency local vector model) or `"custom"` (Ollama / local API). |
 | `embeddingCustomModel` | `string` | Model name for the custom embedding engine (e.g. `bge-m3`, `nomic-embed-text`). |
-| `embeddingEndpointUrl` | `string` | Base URL for the custom local embedding API endpoint. |
+| `embeddingCustomEndpoint` | `string` | Base URL for the custom local embedding API endpoint. |
 | **System & Privacy** | | |
 | `presets` | `Record<string, FolderStyle>` | User-saved custom folder styles templates. |
 | `recentlyUsedIcons` | `string[]` | List of recently chosen icon IDs. |
 | `showHiddenItems` | `boolean` | Toggles "Stealth Mode" visibility. |
 | `showRibbonIcon` | `boolean` | Displays the Stealth Mode eye icon in the sidebar. |
-| `vaultPassword` | `string` | Hashed password for privacy lock. |
+| `vaultPasswordHash` | `string` | SHA-256 hashed password for privacy lock (replaces legacy plaintext `vaultPassword`). |
 | `isVaultLocked` | `boolean` | Session state of the password lock. |
 | `lastVersion` | `string` | Tracks the last version to show the changelog on update. |
 
@@ -146,8 +146,11 @@ interface FolderStyle {
     textGradient?: boolean;          // Enables custom rainbow gradient on folder/file text
     textGradientEnd?: string;        // Gradient end color (hex); used with textGradient
     rainbowBrightness?: number;      // Gradient brightness override (1–100, default 50)
+    borderRadius?: number;           // Per-folder border radius override (px)
     iconColor?: string;              // Custom icon color override (hex)
     iconId?: string;                 // Custom icon ID (Lucide, emoji, or Custom)
+    expandedIconId?: string;         // Optional icon ID when folder is expanded
+    activeIconId?: string;           // Optional icon ID when item is active
     opacity?: number;                // Background transparency (0-1). Overrides depth-based progression when set.
     isBold?: boolean;                // Label bold font-weight override
     isItalic?: boolean;              // Label italic style override
@@ -158,6 +161,7 @@ interface FolderStyle {
     dividerColor?: string;           // Custom color for the divider line/pill
     dividerAlignment?: string;       // Alignment of the divider text ('left', 'center', 'right')
     dividerLineStyle?: string;       // Line pattern ('solid', 'dashed', 'dotted', 'double')
+    dividerThickness?: number;       // Per-divider line thickness override (px)
     dividerIcon?: string;            // Custom Lucide/emoji divider icon ID
     dividerIconColor?: string;       // Custom color override for the divider icon
     dividerUpper?: boolean;          // Force uppercase on the divider label text
@@ -169,6 +173,8 @@ interface FolderStyle {
     dividerLinePaddingLeft?: number; // Asymmetrical padding between line and text (Left)
     dividerLinePaddingRight?: number;// Asymmetrical padding between line and text (Right)
     isHidden?: boolean;              // Stealth Mode privacy hide toggle
+    aiHash?: string;                 // Content hash used by AI auto-assign change detection
+    iconSource?: 'ai' | 'ai-ollama' | 'ai-custom' | 'embedding' | 'manual' | 'auto' | (string & {});
 }
 ```
 
@@ -180,7 +186,7 @@ Returned by `IconRepository.getAutoIconData()` to describe matched icon metadata
 
 ```typescript
 export interface AutoIconData {
-    tier?: 0 | 1 | 2 | 3 | 4;          // Tier priority (1: Pack Exact > 2: Custom Rule > 3: Category Rule > 4: Stemmed Fuzzy Match)
+    tier?: number;                      // Tier priority (0: Exact Path/Wildcard > 1: Pack Exact > 2: Custom Rule > 3: Category Rule > 4: Stemmed Fuzzy Match > 5: Contextual Fallback)
     rex: RegExp;                        // Regular expression pattern matched against item name
     emoji: string;                      // Emoji icon representation or ID
     lucide: string;                     // Lucide/SVG icon fallback key or ID
@@ -189,6 +195,7 @@ export interface AutoIconData {
     emojis?: string[];                  // Variety list of emojis for autoIconVariety
     lucides?: string[];                 // Variety list of Lucide icons for autoIconVariety
     packSource?: string;                // Origin source ('custom', 'lucide', 'simple-icons', 'custom-rule', 'category-default', 'fuzzy-match')
+    targetScope?: 'all' | 'folders' | 'files'; // Scope restriction set by the user's custom rule
 }
 ```
 
@@ -242,11 +249,11 @@ The background opacity of folder title rows follows a **fixed linear descent** f
 
 ```
 depth 0 (root)  → rootOpacity (default 0.50 = 50%)
-depth 1         → rootOpacity - 0.10 (40%)
-depth 2         → rootOpacity - 0.20 (30%)
-depth 3         → rootOpacity - 0.30 (20%)
-depth 4         → rootOpacity - 0.40 (10%)
-depth 5+        → HARD FLOOR: 0.05 (5%) — never goes to zero
+depth 1         → subfolderOpacity (default 0.40 = 40%)
+depth 2         → subfolderOpacity - 0.08 (32%)
+depth 3         → subfolderOpacity - 0.16 (24%)
+depth 4         → subfolderOpacity - 0.24 (16%)
+depth 5+        → HARD FLOOR: 0.05 (5%, applied when < 0.10) — never goes to zero
 ```
 
 This formula is implemented in `ColorResolver.resolveOpacity()`. An individual folder can override its own opacity by setting `FolderStyle.opacity`, which bypasses the progression entirely for that specific folder's title row.

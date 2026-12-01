@@ -62,11 +62,11 @@ body .nav-files-container :is(.nav-folder-title, .nav-file-title):hover :is(.nav
 ## Divider Customization
 
 ### Premium Divider Styling
-You can transform the look of section dividers by targeting the `.cf-divider-pill` and `.cf-divider-line` classes.
+You can transform the look of section dividers by targeting the `.cf-divider-chip.is-pill` and `.cf-divider-line` classes.
 
 ```css
 /* Create a neon glow effect for dividers */
-body .cf-divider-pill {
+body .cf-divider-chip.is-pill {
     box-shadow: 0 0 10px rgba(var(--interactive-accent-rgb), 0.4) !important;
     border: 1px solid var(--interactive-accent) !important;
     background: rgba(var(--interactive-accent-rgb), 0.1) !important;
@@ -190,8 +190,9 @@ body .nav-folder-title[data-path$="/"] .nav-folder-title-content {
 
 ### Adjusting Blur Intensity
 ```css
-/* Increase the blur for all glassmorphic elements */
-body .cf-glass {
+/* Increase the blur for all glassmorphic divider chips & popovers */
+body .cf-divider-chip.is-glass,
+body .cf-premium-popover {
     backdrop-filter: blur(15px) saturate(150%) !important;
     -webkit-backdrop-filter: blur(15px) saturate(150%) !important;
 }
