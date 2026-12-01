@@ -299,7 +299,7 @@ export class HoverMessageModal extends obsidian.Modal {
         footer.setCssStyles({
             display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "12px",
             padding: "16px 24px", borderTop: "1px solid var(--background-modifier-border)",
-            background: "var(--background-secondary-alt)", borderBottomLeftRadius: "14px", borderBottomRightRadius: "14px"
+            background: "transparent", borderBottomLeftRadius: "14px", borderBottomRightRadius: "14px"
         });
 
         const cancelBtn = footer.createEl("button", { text: t("modal.hover_message.cancel_btn") });

@@ -6,7 +6,7 @@ import { FolderStyle, IColorfulFoldersPlugin } from '../../common/types';
 import { IconPickerModal } from './IconPickerModal';
 import { HoverMessageModal } from './HoverMessageModal';
 import { createVisualColorPicker } from '../components/ColorPicker';
-import { parseColorToHexAlpha, hexAlphaToRgba, normalizeVaultPath } from '../../common/utils';
+import { parseColorToHexAlpha, hexAlphaToRgba, hexToRgbObj, normalizeVaultPath } from '../../common/utils';
 
 export class DividerModal extends obsidian.Modal {
     plugin: IColorfulFoldersPlugin;
@@ -31,6 +31,7 @@ export class DividerModal extends obsidian.Modal {
     isSaved = false;
     _headerIconWrap!: HTMLElement;
     _previewIconEl!: HTMLElement;
+    private _previewBarEl?: HTMLElement;
     private _liveSyncTimeout: number | null = null;
 
     constructor(app: obsidian.App, plugin: IColorfulFoldersPlugin, item: obsidian.TAbstractFile) {
@@ -38,7 +39,7 @@ export class DividerModal extends obsidian.Modal {
         this.plugin = plugin;
         this.item = item;
         this.path = normalizeVaultPath(item.path);
-        
+
         this.originalStyle = this.plugin.settings.customFolderColors?.[this.path];
         let existingStyle: FolderStyle = {};
         if (typeof this.originalStyle === 'string') {
@@ -50,7 +51,7 @@ export class DividerModal extends obsidian.Modal {
         const eff = StyleResolver.getEffectiveStyle(item, this.plugin);
         const defaultColor = eff.hex;
         const defaultIcon = existingStyle.icon || eff.icon || eff.iconId || "";
-        
+
         this.config = {
             name: existingStyle.dividerText || item.name,
             color: existingStyle.dividerColor || defaultColor,
@@ -72,333 +73,289 @@ export class DividerModal extends obsidian.Modal {
         DividerManager.closeActivePopover();
         const { contentEl, modalEl } = this;
         contentEl.empty();
-        modalEl.setCssStyles({
-            maxWidth: "440px",
-            width: "min(440px, 92vw)",
-            maxHeight: "88vh",
-            overflowY: "auto",
-            borderRadius: "14px",
-            boxShadow: "0 10px 40px rgba(0,0,0,0.3)"
-        });
+        modalEl.addClass("cf-divider-modal");
 
-        const header = contentEl.createDiv({ cls: "cf-modal-header" });
-        header.setCssStyles({
-            display: "flex", alignItems: "center", gap: "14px",
-            padding: "20px 24px", borderBottom: "1px solid var(--background-modifier-border)",
-            marginBottom: "0"
-        });
+        /* ── Header + Live Preview Strip ── */
+        const header = contentEl.createDiv({ cls: "cf-dm-header" });
+        const headerTop = header.createDiv({ cls: "cf-dm-header-top" });
 
-        const iconContainer = header.createDiv();
-        iconContainer.setCssStyles({
-            width: "42px", height: "42px", borderRadius: "10px",
-            display: "flex", alignItems: "center", justifyContent: "center",
-            backgroundColor: this.config.color, flexShrink: "0", transition: "all 0.3s ease",
-            boxShadow: "0 4px 12px rgba(0,0,0,0.1)"
-        });
+        const iconContainer = headerTop.createDiv({ cls: "cf-dm-header-icon" });
+        iconContainer.setCssStyles({ backgroundColor: this.config.color });
         this._headerIconWrap = iconContainer;
-        
         this._previewIconEl = iconContainer.createDiv();
         this._refreshHeaderIcon();
 
-        const titleWrap = header.createDiv();
-        const mTitle = titleWrap.createDiv({ text: t("modal.divider.subtitle"), cls: "cf-modal-title" });
-        mTitle.setCssStyles({
-            fontSize: "1.2em", fontWeight: "700", color: "var(--text-normal)", lineHeight: "1.2"
+        const titleWrap = headerTop.createDiv({ cls: "cf-dm-header-titles" });
+        titleWrap.createDiv({ text: t("modal.divider.subtitle"), cls: "cf-dm-title" });
+        titleWrap.createDiv({ text: t("modal.divider.organizing", { name: this.item.name }), cls: "cf-dm-subtitle" });
+
+        this._previewBarEl = header.createDiv({ cls: "cf-dm-preview-bar" });
+        this._refreshLivePreview();
+
+        /* ── Responsive 2-Column Body (1-Column on Mobile) ── */
+        const body = contentEl.createDiv({ cls: "cf-dm-body" });
+        const grid = body.createDiv({ cls: "cf-dm-grid" });
+        const leftCol = grid.createDiv({ cls: "cf-dm-col" });
+        const rightCol = grid.createDiv({ cls: "cf-dm-col" });
+
+        /* ── Left Card 1: Label & Alignment ── */
+        const labelCard = leftCol.createDiv({ cls: "cf-dm-card" });
+        labelCard.createEl("h4", { text: t("section.label_and_appearance"), cls: "cf-dm-card-title" });
+
+        const nameField = labelCard.createDiv({ cls: "cf-dm-field" });
+        nameField.createDiv({ text: t("modal.divider.text_label"), cls: "cf-dm-label" });
+        const nameInput = nameField.createEl("input", {
+            type: "text",
+            cls: "cf-dm-input",
+            placeholder: t("modal.divider.text_placeholder"),
+            value: this.config.name
         });
-        const mSub = titleWrap.createDiv({ text: t("modal.divider.organizing", { name: this.item.name }) });
-        mSub.setCssStyles({
-            fontSize: "0.8em", color: "var(--text-muted)", marginTop: "2px", opacity: "0.8"
+        nameInput.addEventListener("input", () => {
+            this.config.name = nameInput.value;
+            this._refreshLivePreview();
+            this._liveSync();
         });
 
-        const body = contentEl.createDiv();
-        body.setCssStyles({
-            padding: "20px 24px",
-            maxHeight: "60vh",
-            overflowY: "auto"
-        });
+        const alignRow = labelCard.createDiv({ cls: "cf-dm-field-row" });
+        const alignSeg = this.createSegmentedControl(
+            alignRow,
+            [
+                { value: "left", label: t("settings.option.left"), icon: "align-left" },
+                { value: "center", label: t("settings.option.center"), icon: "align-center" },
+                { value: "right", label: t("settings.option.right"), icon: "align-right" }
+            ],
+            this.config.alignment,
+            (val) => {
+                this.config.alignment = val;
+                this._refreshLivePreview();
+                this._liveSync();
+            }
+        );
+        alignSeg.setCssStyles({ flex: "1" });
 
-        const addSection = (title: string) => {
-            const s = body.createDiv();
-            const h4 = s.createEl("h4", { text: title });
-            h4.setCssStyles({
-                fontSize: "0.75em", textTransform: "uppercase", letterSpacing: "0.1em", color: "var(--text-muted)", margin: "0 0 12px 0", opacity: "0.6"
-            });
-            const c = s.createDiv();
-            c.setCssStyles({
-                display: "flex",
-                flexDirection: "column",
-                gap: "8px",
-                marginBottom: "24px"
-            });
-            return c;
+        const upperBtn = alignRow.createEl("button", {
+            type: "button",
+            cls: `cf-dm-upper-btn${this.config.isUpper ? " is-active" : ""}`
+        });
+        obsidian.setIcon(upperBtn, "case-upper");
+        upperBtn.setAttribute("aria-label", t("modal.divider.uppercase"));
+        upperBtn.setAttribute("title", t("modal.divider.uppercase"));
+        upperBtn.onclick = () => {
+            this.config.isUpper = !this.config.isUpper;
+            upperBtn.classList.toggle("is-active", this.config.isUpper);
+            this._refreshLivePreview();
+            this._liveSync();
         };
 
-        const textSect = addSection(t("section.label_and_appearance"));
-        
-        new obsidian.Setting(textSect)
-            .setName(t("modal.divider.text_label"))
-            .setDesc(t("modal.divider.text_label.desc"))
-            .addText(text => text
-                .setPlaceholder(t("modal.divider.text_placeholder"))
-                .setValue(this.config.name)
-                .onChange(v => {
-                    this.config.name = v;
-                    this._liveSync();
-                }));
+        /* ── Left Card 2: Icon & Hover Message ── */
+        const iconCard = leftCol.createDiv({ cls: "cf-dm-card" });
+        iconCard.createEl("h4", { text: t("section.icon_settings"), cls: "cf-dm-card-title" });
 
-        const colorSect = addSection(t("section.divider_color"));
-        const cpCont = colorSect.createDiv();
-        cpCont.setCssStyles({ marginTop: "8px" });
+        const iconRow = iconCard.createDiv({ cls: "cf-dm-icon-controls" });
+        const pickBtn = iconRow.createEl("button", { type: "button", cls: "cf-dm-icon-pick-btn" });
+        pickBtn.setAttribute("aria-label", t("modal.divider.pick_icon"));
+        pickBtn.setAttribute("title", t("modal.divider.pick_icon"));
+
+        const updatePickBtnVisuals = (selectedId: string) => {
+            pickBtn.empty();
+            this.renderIconInto(pickBtn, selectedId || "image-plus", "16px");
+        };
+        updatePickBtnVisuals(this.config.icon);
+
+        pickBtn.onclick = () => {
+            new IconPickerModal(this.app, this.plugin, this.config.icon, (selectedId: string) => {
+                this.config.icon = selectedId;
+                updatePickBtnVisuals(selectedId);
+                this._refreshHeaderIcon();
+                this._refreshLivePreview();
+                this._liveSync();
+            }).open();
+        };
+
+        const clearBtn = iconRow.createEl("button", { type: "button", cls: "cf-dm-icon-clear-btn" });
+        obsidian.setIcon(clearBtn, "x");
+        clearBtn.setAttribute("aria-label", t("modal.divider.clear_icon"));
+        clearBtn.setAttribute("title", t("modal.divider.clear_icon"));
+        clearBtn.onclick = () => {
+            this.config.icon = "";
+            updatePickBtnVisuals("");
+            this._refreshHeaderIcon();
+            this._refreshLivePreview();
+            this._liveSync();
+        };
+
+        const posSeg = this.createSegmentedControl(
+            iconRow,
+            [
+                { value: "left", label: t("settings.option.left"), icon: "panel-left" },
+                { value: "right", label: t("settings.option.right"), icon: "panel-right" },
+                { value: "both", label: t("settings.option.both_sides"), icon: "columns-2" }
+            ],
+            this.config.iconPosition,
+            (val) => {
+                this.config.iconPosition = val as 'left' | 'right' | 'both';
+                this._refreshLivePreview();
+                this._liveSync();
+            }
+        );
+        posSeg.setCssStyles({ flex: "1", minWidth: "120px" });
+
+        /* Hover Message (inside same card to keep desktop zero-scroll) */
+        const hoverRow = iconCard.createDiv({ cls: "cf-dm-field-row" });
+        const hoverLabelWrap = hoverRow.createDiv();
+        hoverLabelWrap.createDiv({ text: t("modal.divider.hover_message"), cls: "cf-dm-label" });
+        const hoverStatus = hoverLabelWrap.createDiv({
+            text: this.config.description ? t("modal.divider.hover_message.desc") : t("modal.divider.add_message"),
+            cls: "cf-dm-sublabel"
+        });
+        const hoverBtn = hoverRow.createEl("button", {
+            type: "button",
+            cls: "mod-cta",
+            text: this.config.description ? t("modal.divider.edit_message") : t("modal.divider.add_message")
+        });
+        hoverBtn.setCssStyles({ flexShrink: "0" });
+        hoverBtn.onclick = () => {
+            new HoverMessageModal(this.app, this.plugin, this.path, this.config.description, (newVal) => {
+                this.config.description = newVal;
+                hoverBtn.setText(newVal ? t("modal.divider.edit_message") : t("modal.divider.add_message"));
+                hoverStatus.setText(newVal ? t("modal.divider.hover_message.desc") : t("modal.divider.add_message"));
+                this._liveSync();
+            }).open();
+        };
+
+        /* ── Right Card 1: Divider Color ── */
+        const colorCard = rightCol.createDiv({ cls: "cf-dm-card" });
+        colorCard.createEl("h4", { text: t("section.divider_color"), cls: "cf-dm-card-title" });
+        const cpCont = colorCard.createDiv({ cls: "cf-dm-vcp-host" });
         createVisualColorPicker(cpCont, this.config.color, (hex) => {
             this.config.color = hex;
             this._headerIconWrap.setCssStyles({ backgroundColor: hex });
-            this._refreshHeaderIcon();
+            this._refreshLivePreviewColorsOnly();
             this._liveSync();
         }, { showAlpha: false, skipInitialChange: true });
 
-        new obsidian.Setting(textSect)
-            .setName(t("modal.divider.alignment"))
-            .addDropdown(d => d
-                .addOption("left", t("settings.option.left"))
-                .addOption("center", t("settings.option.center"))
-                .addOption("right", t("settings.option.right"))
-                .setValue(this.config.alignment)
-                .onChange(v => {
-                    this.config.alignment = v;
-                    this._liveSync();
-                }));
+        /* ── Right Card 2: Style & Shape ── */
+        const styleCard = rightCol.createDiv({ cls: "cf-dm-card" });
+        styleCard.createEl("h4", { text: t("section.style_and_shape"), cls: "cf-dm-card-title" });
 
-        new obsidian.Setting(textSect)
-            .setName(t("modal.divider.uppercase"))
-            .addToggle(tComp => tComp
-                .setValue(this.config.isUpper)
-                .onChange(v => {
-                    this.config.isUpper = v;
-                    this._liveSync();
-                }));
+        const pairRow = styleCard.createDiv({ cls: "cf-dm-pair-row" });
 
-        const iconSect = addSection(t("section.icon_settings"));
+        const pillField = pairRow.createDiv({ cls: "cf-dm-field" });
+        pillField.createDiv({ text: t("modal.divider.pill_mode"), cls: "cf-dm-label" });
+        const pillDrop = new obsidian.DropdownComponent(pillField);
+        pillDrop.selectEl.addClass("cf-dm-select");
+        pillDrop.addOption("on", t("common.on"))
+            .addOption("off", t("common.off"))
+            .setValue(this.config.pillMode);
 
-        new obsidian.Setting(iconSect)
-            .setName(t("modal.divider.divider_icon"))
-            .setDesc(t("modal.divider.divider_icon.desc"))
-            .addButton(btn => {
-                const updateBtnVisuals = (selectedId: string) => {
-                    btn.buttonEl.empty();
-                    if (!selectedId) {
-                        obsidian.setIcon(btn.buttonEl, "image-plus");
-                        return;
-                    }
-                    if (this.plugin.iconManager.isEmojiIcon(selectedId)) {
-                        btn.buttonEl.setText(selectedId);
-                        btn.buttonEl.setCssStyles({ fontSize: "1.2em" });
-                        return;
-                    }
-                    const customSvg = this.plugin.iconManager.getIconSvg(selectedId, false);
-                    if (customSvg) {
-                        try {
-                            // eslint-disable-next-line no-unsanitized/method -- Contextual fragment is safe here as svg content comes from curated internal asset maps or local files
-                            const frag = activeDocument.createRange().createContextualFragment(customSvg);
-                            const svgEl = frag.querySelector("svg");
-                            if (svgEl) {
-                                (svgEl as unknown as HTMLElement).setCssStyles({ width: "16px", height: "16px" });
-                                btn.buttonEl.appendChild(svgEl);
-                                return;
-                            }
-                        } catch {
-                            // fallback
-                        }
-                    }
-                    try {
-                        obsidian.setIcon(btn.buttonEl, selectedId);
-                    } catch {
-                        obsidian.setIcon(btn.buttonEl, "image-plus");
-                    }
-                };
-
-                updateBtnVisuals(this.config.icon);
-                btn.setTooltip(t("modal.divider.pick_icon"))
-                    .onClick(() => {
-                        new IconPickerModal(this.app, this.plugin, this.config.icon, (selectedId: string) => {
-                            this.config.icon = selectedId;
-                            updateBtnVisuals(selectedId);
-                            this._refreshHeaderIcon();
-                            this._liveSync();
-                        }).open();
-                    });
-            })
-            .addExtraButton(btn => {
-                btn.setIcon("x")
-                    .setTooltip(t("modal.divider.clear_icon"))
-                    .onClick(() => {
-                        this.config.icon = "";
-                        this._refreshHeaderIcon();
-                        this._liveSync();
-                        this.onOpen();
-                    });
+        const lineField = pairRow.createDiv({ cls: "cf-dm-field" });
+        lineField.createDiv({ text: t("modal.divider.line_style"), cls: "cf-dm-label" });
+        const lineDrop = new obsidian.DropdownComponent(lineField);
+        lineDrop.selectEl.addClass("cf-dm-select");
+        lineDrop.addOption("global", t("modal.divider.line_style_global"))
+            .addOption("solid", t("settings.option.solid"))
+            .addOption("dashed", t("settings.option.dashed"))
+            .addOption("dotted", t("settings.option.dotted"))
+            .addOption("double", "Double")
+            .addOption("groove", "Groove")
+            .addOption("none", t("settings.option.none"))
+            .setValue(this.config.lineStyle)
+            .onChange(v => {
+                this.config.lineStyle = v;
+                this._refreshLivePreview();
+                this._liveSync();
             });
 
-        new obsidian.Setting(iconSect)
-            .setName(t("modal.divider.icon_position"))
-            .addDropdown(d => d
-                .addOption("left", t("settings.option.left"))
-                .addOption("right", t("settings.option.right"))
-                .addOption("both", t("settings.option.both_sides"))
-                .setValue(this.config.iconPosition)
-                .onChange(v => {
-                    this.config.iconPosition = v as 'left' | 'right' | 'both';
-                    this._liveSync();
-                }));
+        /* Pill background color row (shown when Pill mode === 'on') */
+        const pillBgWrap = styleCard.createDiv({ cls: "cf-dm-field" });
+        pillBgWrap.setCssStyles({ display: this.config.pillMode === "on" ? "flex" : "none" });
+        pillBgWrap.createDiv({ text: t("modal.divider.pill_bg_color"), cls: "cf-dm-label" });
+        const pillBgRow = pillBgWrap.createDiv({ cls: "cf-dm-pill-bg-row" });
 
-        const styleSect = addSection(t("section.style_and_shape"));
+        let pPickerWrap: HTMLElement | null = null;
+        const pPaletteBtn = pillBgRow.createEl("button", { type: "button", cls: "cf-dm-icon-clear-btn" });
+        obsidian.setIcon(pPaletteBtn, "palette");
+        pPaletteBtn.setAttribute("title", t("common.open_visual_color_picker"));
 
-        new obsidian.Setting(styleSect)
-            .setName(t("modal.divider.pill_mode"))
-            .setDesc(t("modal.divider.pill_mode.desc"))
-            .addDropdown(d => d
-                .addOption("on", t("common.on"))
-                .addOption("off", t("common.off"))
-                .setValue(this.config.pillMode)
-                .onChange(v => {
-                    this.config.pillMode = v as 'on' | 'off';
-                    this.onOpen();
-                    this._liveSync();
-                }));
+        const pInput = pillBgRow.createEl("input", {
+            type: "text",
+            cls: "cf-dm-input",
+            placeholder: t("modal.divider.inherit_folder_color"),
+            value: this.config.pillColor || ""
+        });
+        pInput.setCssStyles({ flex: "1" });
 
-        if (this.config.pillMode === 'on') {
-            const pRow = styleSect.createDiv();
-            let pPickerWrap: HTMLElement | null = null;
-            let pColorBox: HTMLElement;
-            let pTextComp: obsidian.TextComponent;
+        const pColorBox = pillBgRow.createDiv({ cls: "cf-dm-pill-swatch" });
+        pColorBox.setCssStyles({ backgroundColor: this.config.pillColor || "transparent" });
 
-            new obsidian.Setting(pRow)
-                .setName(t("modal.divider.pill_bg_color"))
-                .setDesc(t("modal.divider.pill_bg_color.desc"))
-                .addButton(btn => {
-                    btn.setIcon('palette')
-                        .setTooltip(t("common.open_visual_color_picker"))
-                        .onClick(() => {
-                            if (pPickerWrap) {
-                                pPickerWrap.remove();
-                                pPickerWrap = null;
-                                return;
-                            }
-                            pPickerWrap = pRow.createDiv();
-                            pPickerWrap.setCssStyles({ 
-                                marginTop: '12px', padding: '16px', background: 'var(--background-secondary)', 
-                                borderRadius: '8px', border: '1px solid var(--background-modifier-border)'
-                            });
-                            
-                            const current = parseColorToHexAlpha(this.config.pillColor);
-                            createVisualColorPicker(pPickerWrap, current.hex, (hex, alpha) => {
-                                const rgba = hexAlphaToRgba(hex, alpha);
-                                this.config.pillColor = rgba;
-                                pTextComp.setValue(rgba);
-                                pColorBox.setCssStyles({ backgroundColor: rgba });
-                                this._liveSync();
-                            }, { showAlpha: true, initialAlpha: current.alpha, skipInitialChange: true });
-                        });
-                })
-                .addText(text => {
-                    pTextComp = text;
-                    text.setPlaceholder(t("modal.divider.inherit_folder_color"))
-                        .setValue(this.config.pillColor || "")
-                        .onChange(v => {
-                            this.config.pillColor = v;
-                            this._liveSync();
-                            pColorBox.setCssStyles({ backgroundColor: v || 'transparent' });
-                        });
-                    
-                    pColorBox = text.inputEl.parentElement.createDiv();
-                    pColorBox.setCssStyles({
-                        width: '24px', height: '24px', borderRadius: '4px', border: '1px solid var(--background-modifier-border)',
-                        marginLeft: '12px', backgroundColor: this.config.pillColor || 'transparent',
-                        boxShadow: '0 2px 4px rgba(0,0,0,0.1)'
-                    });
-                });
-        }
-
-        new obsidian.Setting(styleSect)
-            .setName(t("modal.divider.line_style"))
-            .addDropdown(d => d
-                .addOption("global", t("modal.divider.line_style_global"))
-                .addOption("solid", t("settings.option.solid"))
-                .addOption("dashed", t("settings.option.dashed"))
-                .addOption("dotted", t("settings.option.dotted"))
-                .addOption("double", "Double")
-                .addOption("groove", "Groove")
-                .addOption("none", t("settings.option.none"))
-                .setValue(this.config.lineStyle)
-                .onChange(v => {
-                    this.config.lineStyle = v;
-                    this._liveSync();
-                }));
-
-        new obsidian.Setting(styleSect)
-            .setName(t("modal.divider.glassmorphism"))
-            .setDesc(t("modal.divider.glassmorphism.desc"))
-            .addToggle(tComp => tComp
-                .setValue(this.config.useGlass)
-                .onChange(v => {
-                    this.config.useGlass = v;
-                    this._liveSync();
-                }));
-
-        new obsidian.Setting(styleSect)
-            .setName(t("modal.divider.line_gap_left"))
-            .addSlider(s => s
-                .setLimits(-10, 40, 1)
-                .setValue(this.config.paddingLeft)
-                
-                .onChange(v => {
-                    this.config.paddingLeft = v;
-                    this._liveSync();
-                }));
-
-        new obsidian.Setting(styleSect)
-            .setName(t("modal.divider.line_gap_right"))
-            .addSlider(s => s
-                .setLimits(-10, 40, 1)
-                .setValue(this.config.paddingRight)
-                
-                .onChange(v => {
-                    this.config.paddingRight = v;
-                    this._liveSync();
-                }));
-
-        const interactiveSect = addSection(t("section.interactive_features"));
-
-        new obsidian.Setting(interactiveSect)
-            .setName(t("modal.divider.hover_message"))
-            .setDesc(t("modal.divider.hover_message.desc"))
-            .addButton(btn => btn
-                .setButtonText(this.config.description ? t("modal.divider.edit_message") : t("modal.divider.add_message"))
-                .setCta()
-                .onClick(() => {
-                    new HoverMessageModal(this.app, this.plugin, this.path, this.config.description, (newVal) => {
-                        this.config.description = newVal;
-                        btn.setButtonText(newVal ? t("modal.divider.edit_message") : t("modal.divider.add_message"));
-                        this._liveSync();
-                    }).open();
-                }));
-
-        const footer = contentEl.createDiv({ cls: "cf-modal-footer" });
-        footer.setCssStyles({
-            display: "flex", alignItems: "center", justifyContent: "space-between",
-            padding: "16px 24px", borderTop: "1px solid var(--background-modifier-border)",
-            background: "var(--background-secondary-alt)", borderBottomLeftRadius: "14px", borderBottomRightRadius: "14px"
+        pInput.addEventListener("input", () => {
+            this.config.pillColor = pInput.value;
+            pColorBox.setCssStyles({ backgroundColor: pInput.value || "transparent" });
+            this._refreshLivePreview();
+            this._liveSync();
         });
 
-        const leftGroup = footer.createDiv();
-        const removeBtn = leftGroup.createEl("button", { text: t("modal.divider.remove_divider") });
-        removeBtn.setCssStyles({
-            color: "var(--text-error)", background: "transparent", border: "1px solid var(--background-modifier-border)",
-            padding: "6px 14px", borderRadius: "6px", fontSize: "0.85em", cursor: "pointer", transition: "all 0.2s ease"
+        pPaletteBtn.onclick = () => {
+            if (pPickerWrap) {
+                pPickerWrap.remove();
+                pPickerWrap = null;
+                return;
+            }
+            pPickerWrap = pillBgWrap.createDiv({ cls: "cf-dm-pill-picker-pop" });
+            const current = parseColorToHexAlpha(this.config.pillColor);
+            createVisualColorPicker(pPickerWrap, current.hex, (hex, alpha) => {
+                const rgba = hexAlphaToRgba(hex, alpha);
+                this.config.pillColor = rgba;
+                pInput.value = rgba;
+                pColorBox.setCssStyles({ backgroundColor: rgba });
+                this._refreshLivePreviewColorsOnly();
+                this._liveSync();
+            }, { showAlpha: true, initialAlpha: current.alpha, skipInitialChange: true });
+        };
+
+        /* Glassmorphism compact toggle */
+        const glassRow = styleCard.createDiv({ cls: "cf-dm-toggle-row" });
+        glassRow.setCssStyles({ display: this.config.pillMode === "on" ? "flex" : "none" });
+        glassRow.createDiv({ text: t("modal.divider.glassmorphism"), cls: "cf-dm-label" });
+        const glassToggle = new obsidian.ToggleComponent(glassRow);
+        glassToggle.setValue(this.config.useGlass).onChange(v => {
+            this.config.useGlass = v;
+            this._refreshLivePreview();
+            this._liveSync();
         });
-        removeBtn.onmouseenter = () => removeBtn.setCssStyles({ backgroundColor: "rgba(var(--text-error-rgb), 0.05)" });
-        removeBtn.onmouseleave = () => removeBtn.setCssStyles({ backgroundColor: "transparent" });
+
+        pillDrop.onChange(v => {
+            this.config.pillMode = v as 'on' | 'off';
+            const isOn = this.config.pillMode === "on";
+            pillBgWrap.setCssStyles({ display: isOn ? "flex" : "none" });
+            glassRow.setCssStyles({ display: isOn ? "flex" : "none" });
+            this._refreshLivePreview();
+            this._liveSync();
+        });
+
+        /* Side-by-side Left / Right line gaps */
+        const gapPair = styleCard.createDiv({ cls: "cf-dm-pair-row" });
+        this.createCompactSlider(gapPair, t("modal.divider.line_gap_left"), this.config.paddingLeft, (val) => {
+            this.config.paddingLeft = val;
+            this._refreshLivePreview();
+            this._liveSync();
+        });
+        this.createCompactSlider(gapPair, t("modal.divider.line_gap_right"), this.config.paddingRight, (val) => {
+            this.config.paddingRight = val;
+            this._refreshLivePreview();
+            this._liveSync();
+        });
+
+        /* ── Footer ── */
+        const footer = contentEl.createDiv({ cls: "cf-dm-footer" });
+
+        const removeBtn = footer.createEl("button", {
+            type: "button",
+            text: t("modal.divider.remove_divider"),
+            cls: "cf-dm-remove-btn"
+        });
         removeBtn.onclick = async () => {
-            this.isSaved = true; // Mark as saved so onClose doesn't revert
+            this.isSaved = true;
             const style = this.plugin.settings.customFolderColors[this.path];
             let styleObj: FolderStyle = {};
             if (typeof style === 'string') styleObj = { hex: style };
@@ -424,15 +381,11 @@ export class DividerModal extends obsidian.Modal {
             this.close();
         };
 
-        const rightGroup = footer.createDiv();
-        rightGroup.setCssStyles({ display: "flex", gap: "10px" });
-
-        const cancelBtn = rightGroup.createEl("button", { text: t("common.cancel") });
-        cancelBtn.setCssStyles({ padding: "6px 16px" });
+        const rightGroup = footer.createDiv({ cls: "cf-dm-footer-actions" });
+        const cancelBtn = rightGroup.createEl("button", { type: "button", text: t("common.cancel") });
         cancelBtn.onclick = () => this.close();
 
-        const saveBtn = rightGroup.createEl("button", { text: t("modal.divider.save"), cls: "mod-cta" });
-        saveBtn.setCssStyles({ padding: "6px 20px" });
+        const saveBtn = rightGroup.createEl("button", { type: "button", text: t("modal.divider.save"), cls: "mod-cta" });
         saveBtn.onclick = async () => {
             this.isSaved = true;
             const style = this.plugin.settings.customFolderColors[this.path];
@@ -462,6 +415,159 @@ export class DividerModal extends obsidian.Modal {
             this.plugin.dividerManager.syncDividers();
             this.close();
         };
+    }
+
+    private createSegmentedControl(
+        parent: HTMLElement,
+        options: Array<{ value: string; label: string; icon?: string }>,
+        initialValue: string,
+        onChange: (val: string) => void
+    ): HTMLElement {
+        const seg = parent.createDiv({ cls: "cf-dm-segmented" });
+        const buttons: HTMLButtonElement[] = [];
+
+        for (const opt of options) {
+            const btn = seg.createEl("button", {
+                type: "button",
+                cls: `cf-dm-seg-btn${opt.value === initialValue ? " is-active" : ""}`
+            });
+            if (opt.icon) {
+                obsidian.setIcon(btn, opt.icon);
+                btn.setAttribute("aria-label", opt.label);
+                btn.setAttribute("title", opt.label);
+            } else {
+                btn.setText(opt.label);
+            }
+            btn.onclick = () => {
+                for (const b of buttons) b.classList.remove("is-active");
+                btn.classList.add("is-active");
+                onChange(opt.value);
+            };
+            buttons.push(btn);
+        }
+        return seg;
+    }
+
+    private createCompactSlider(
+        parent: HTMLElement,
+        label: string,
+        initialValue: number,
+        onChange: (val: number) => void
+    ): void {
+        const wrap = parent.createDiv({ cls: "cf-dm-slider-wrap" });
+        const head = wrap.createDiv({ cls: "cf-dm-slider-head" });
+        head.createSpan({ text: label, cls: "cf-dm-label" });
+        const valEl = head.createSpan({ text: `${initialValue}px`, cls: "cf-dm-slider-val" });
+
+        const slider = new obsidian.SliderComponent(wrap);
+        slider.sliderEl.addClass("cf-dm-slider");
+        slider.setLimits(-10, 40, 1)
+            .setValue(initialValue)
+            .onChange(v => {
+                valEl.setText(`${v}px`);
+                onChange(v);
+            });
+    }
+
+    private renderIconInto(target: HTMLElement, iconId: string, sizePx: string): void {
+        if (!iconId) {
+            obsidian.setIcon(target, "image-plus");
+            return;
+        }
+        if (this.plugin.iconManager.isEmojiIcon(iconId)) {
+            target.setText(iconId);
+            return;
+        }
+        const customSvg = this.plugin.iconManager.getIconSvg(iconId, false);
+        if (customSvg) {
+            try {
+                // eslint-disable-next-line no-unsanitized/method -- Contextual fragment is safe here as svg content comes from curated internal asset maps or local files
+                const frag = activeDocument.createRange().createContextualFragment(customSvg);
+                const svgEl = frag.querySelector("svg");
+                if (svgEl) {
+                    svgEl.removeAttribute("width");
+                    svgEl.removeAttribute("height");
+                    (svgEl as unknown as HTMLElement).setCssStyles({ width: sizePx, height: sizePx });
+                    target.appendChild(svgEl);
+                    return;
+                }
+            } catch {
+                // fallback
+            }
+        }
+        try {
+            obsidian.setIcon(target, iconId);
+            const svg = target.querySelector("svg") as unknown as HTMLElement | null;
+            if (svg) svg.setCssStyles({ width: sizePx, height: sizePx });
+        } catch {
+            obsidian.setIcon(target, "image-plus");
+        }
+    }
+
+    private _refreshLivePreviewColorsOnly(): void {
+        const bar = this._previewBarEl;
+        if (!bar) return;
+        const rgb = hexToRgbObj(this.config.color);
+        const defaultPillBg = rgb ? `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.14)` : "rgba(var(--interactive-accent-rgb), 0.14)";
+        bar.setCssProps({
+            "--cf-dm-color": this.config.color,
+            "--cf-dm-pill-bg": this.config.pillColor || defaultPillBg
+        });
+    }
+
+    private _refreshLivePreview(): void {
+        const bar = this._previewBarEl;
+        if (!bar) return;
+        bar.empty();
+
+        const effectiveLineStyle =
+            this.config.lineStyle === "global"
+                ? (this.plugin.settings.dividerLineStyle || "solid")
+                : this.config.lineStyle;
+
+        const showLeftLine = effectiveLineStyle !== "none" && this.config.alignment !== "left";
+        const showRightLine = effectiveLineStyle !== "none" && this.config.alignment !== "right";
+
+        this._refreshLivePreviewColorsOnly();
+
+        if (showLeftLine) {
+            const leftLine = bar.createDiv({ cls: "cf-dm-preview-line" });
+            leftLine.setCssStyles({
+                borderTopStyle: effectiveLineStyle,
+                marginRight: `${Math.max(0, this.config.paddingLeft)}px`
+            });
+        }
+
+        const chipClasses = ["cf-dm-preview-chip"];
+        if (this.config.pillMode === "on") {
+            chipClasses.push("is-pill");
+            if (this.config.useGlass) chipClasses.push("is-glass");
+        }
+        const chip = bar.createDiv({ cls: chipClasses.join(" ") });
+
+        if (this.config.icon && (this.config.iconPosition === "left" || this.config.iconPosition === "both")) {
+            const ic = chip.createSpan({ cls: "cf-dm-preview-icon" });
+            this.renderIconInto(ic, this.config.icon, "13px");
+        }
+
+        const label = chip.createSpan({
+            text: this.config.name || this.item.name,
+            cls: `cf-dm-preview-chip-label${this.config.isUpper ? " is-upper" : ""}`
+        });
+        if (!this.config.name && !this.item.name) label.setText("Section");
+
+        if (this.config.icon && (this.config.iconPosition === "right" || this.config.iconPosition === "both")) {
+            const ic = chip.createSpan({ cls: "cf-dm-preview-icon" });
+            this.renderIconInto(ic, this.config.icon, "13px");
+        }
+
+        if (showRightLine) {
+            const rightLine = bar.createDiv({ cls: "cf-dm-preview-line" });
+            rightLine.setCssStyles({
+                borderTopStyle: effectiveLineStyle,
+                marginLeft: `${Math.max(0, this.config.paddingRight)}px`
+            });
+        }
     }
 
     _liveSync() {
@@ -495,40 +601,7 @@ export class DividerModal extends obsidian.Modal {
         if (!this._previewIconEl) return;
         this._previewIconEl.empty();
         const iconId = this.config.icon || "separator-horizontal";
-        if (this.plugin.iconManager.isEmojiIcon(iconId)) {
-            this._previewIconEl.setText(iconId);
-            this._previewIconEl.setCssStyles({ fontSize: "1.2em" });
-            return;
-        }
-        const customSvg = this.plugin.iconManager.getIconSvg(iconId, false);
-        if (customSvg) {
-            try {
-                // eslint-disable-next-line no-unsanitized/method -- Contextual fragment is safe here as svg content comes from curated internal asset maps or local files
-                const frag = activeDocument.createRange().createContextualFragment(customSvg);
-                const svgEl = frag.querySelector("svg");
-                if (svgEl) {
-                    svgEl.removeAttribute("width");
-                    svgEl.removeAttribute("height");
-                    (svgEl as unknown as HTMLElement).setCssStyles({ width: "20px", height: "20px", color: this.config.color });
-                    this._previewIconEl.appendChild(svgEl);
-                    return;
-                }
-            } catch {
-                // fallback
-            }
-        }
-        try {
-            obsidian.setIcon(this._previewIconEl, iconId);
-            const svg = this._previewIconEl.querySelector("svg") as unknown as HTMLElement | null;
-            if (svg) {
-                svg.setCssStyles({ width: "20px", height: "20px", color: this.config.color });
-            } else {
-                this._previewIconEl.setText(iconId.slice(0, 3));
-                this._previewIconEl.setCssStyles({ fontSize: "1.2em" });
-            }
-        } catch {
-            obsidian.setIcon(this._previewIconEl, "separator-horizontal");
-        }
+        this.renderIconInto(this._previewIconEl, iconId, "18px");
     }
 
     onClose() {
@@ -537,7 +610,6 @@ export class DividerModal extends obsidian.Modal {
             this._liveSyncTimeout = null;
         }
         if (!this.isSaved) {
-            // Revert to original state if closed without saving
             if (this.originalStyle) {
                 this.plugin.settings.customFolderColors[this.path] = this.originalStyle;
             } else {

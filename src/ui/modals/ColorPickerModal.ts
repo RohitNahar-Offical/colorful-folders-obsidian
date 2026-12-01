@@ -79,10 +79,9 @@ modifiedFields: Set<string>;
             this.searchTimeout = null;
         }
         contentEl.empty();
+        modalEl.addClass("cf-color-picker-modal");
         modalEl.setCssStyles({
-            maxWidth: "580px",
-            width: "min(580px, 95vw)",
-            maxHeight: "88vh",
+            maxHeight: "90vh",
             overflowY: "auto"
         });
 
@@ -389,30 +388,23 @@ modifiedFields: Set<string>;
         };
         this._updatePreview = updatePreview;
 
+        // ── APPEARANCE 2-COLUMN GRID ──
+        const apGrid = ap.createDiv({ cls: 'cf-ap-grid' });
+
         // ── SECTION: Background Color ──
-        const bgSection = ap.createDiv({ cls: 'cf-picker-section' });
         const isBgFocus = this.focusSection === 'background';
-        bgSection.setCssStyles({
-            padding: "10px", borderRadius: "8px", 
-            border: isBgFocus ? "1px solid var(--interactive-accent)" : "1px solid var(--background-modifier-border)",
-            backgroundColor: isBgFocus ? "rgba(var(--interactive-accent-rgb), 0.05)" : "rgba(var(--mono-rgb-100), 0.03)", 
-            marginBottom: "12px",
-            transition: "all 0.5s ease"
-        });
-        if (isBgFocus) bgSection.setCssStyles({ boxShadow: "0 0 15px rgba(var(--interactive-accent-rgb), 0.15)" });
+        const bgSection = apGrid.createDiv({ cls: `cf-ap-card${isBgFocus ? ' is-focused' : ''}` });
 
-        const bgHeader = bgSection.createDiv();
-        bgHeader.setCssStyles({ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "8px" });
-        const bgLabel = bgHeader.createDiv();
-        bgLabel.setCssStyles({ fontSize: "0.85em", fontWeight: "700", color: "var(--text-normal)", opacity: "0.9" });
-        bgLabel.textContent = t("modal.color_picker.bg_styling");
+        const bgHeader = bgSection.createDiv({ cls: 'cf-ap-card-header' });
+        const bgTitleWrap = bgHeader.createDiv({ cls: 'cf-ap-card-title-wrap' });
+        obsidian.setIcon(bgTitleWrap.createSpan(), "paintbrush");
+        bgTitleWrap.createSpan({ text: t("modal.color_picker.bg_styling") });
 
-        const applyBgBtn = bgHeader.createEl("button", { text: t("modal.color_picker.apply_bg") });
-        applyBgBtn.setCssStyles({
-            padding: "2px 8px", borderRadius: "4px", fontSize: "0.7em", fontWeight: "600",
-            cursor: "pointer", border: "1px solid var(--interactive-accent)",
-            background: "var(--interactive-accent)", color: "var(--text-on-accent)"
-        });
+        const bgActions = bgHeader.createDiv({ cls: 'cf-ap-actions' });
+        const applyBgBtn = bgActions.createEl("button", { type: "button", cls: "cf-ap-icon-btn is-primary" });
+        obsidian.setIcon(applyBgBtn, "check");
+        applyBgBtn.setAttribute("aria-label", t("modal.color_picker.apply_bg"));
+        applyBgBtn.setAttribute("title", t("modal.color_picker.apply_bg"));
         applyBgBtn.onclick = async () => {
             const path = this.item.path;
             const existing = (StyleResolver.getStyle(this.plugin, path) || {});
@@ -452,27 +444,26 @@ modifiedFields: Set<string>;
             updatePreview();
         }, { showAlpha: false });
 
-        // ── Standalone Opacity Slider (fully independent from color) ──
-        const opRow = bgSection.createDiv();
-        opRow.setCssStyles({
-            display: 'flex', alignItems: 'center', gap: '10px',
-            marginTop: '10px', padding: '8px 4px'
-        });
-        const opLabel = opRow.createSpan({ text: t("modal.color_picker.background_opacity") });
-        opLabel.setCssStyles({ fontSize: '0.78em', fontWeight: '700', color: 'var(--text-muted)', whiteSpace: 'nowrap' });
+        // ── Compact Side-by-Side Opacity & Border Radius Sliders (Icon + Value) ──
+        const bgSliderPair = bgSection.createDiv({ cls: 'cf-ap-slider-pair' });
 
-        const opSlider = opRow.createEl('input', { type: 'range' });
+        const opItem = bgSliderPair.createDiv({ cls: 'cf-ap-slider-item' });
+        opItem.setAttribute("title", t("modal.color_picker.background_opacity"));
+        const opHead = opItem.createDiv({ cls: 'cf-ap-slider-head' });
+        const opIconWrap = opHead.createSpan({ cls: 'cf-ap-slider-icon' });
+        obsidian.setIcon(opIconWrap.createSpan({ cls: 'cf-ap-slider-svg' }), "droplet");
+        opIconWrap.createSpan({ text: t("modal.color_picker.background_opacity"), cls: 'cf-ap-slider-name' });
+        const opValLabel = opHead.createSpan({ cls: 'cf-ap-slider-val' });
+
+        const opSlider = opItem.createEl('input', { type: 'range', cls: 'cf-ap-range' });
         opSlider.min = '0'; opSlider.max = '100';
+        opSlider.setAttribute("aria-label", t("modal.color_picker.background_opacity"));
         const isDark = isDarkMode();
         const isAutoFileOn = this.plugin.settings.outlineOnly ? false : this.plugin.settings.autoColorFiles;
         const defaultOp = this.isFolder 
             ? (this.plugin.settings.rootOpacity ?? 0.5) 
             : (isAutoFileOn ? (this.plugin.settings.fileBackgroundOpacity ?? (isDark ? 0.1 : 0.15)) : 0.0);
         opSlider.value = String(Math.round((this.folderStyle.opacity ?? defaultOp) * 100));
-        opSlider.setCssStyles({ flex: '1', cursor: 'pointer' });
-
-        const opValLabel = opRow.createSpan();
-        opValLabel.setCssStyles({ fontSize: '0.78em', fontWeight: '700', color: 'var(--text-normal)', minWidth: '34px', textAlign: 'right' });
         opValLabel.textContent = `${opSlider.value}%`;
 
         opSlider.addEventListener('input', () => {
@@ -482,24 +473,19 @@ modifiedFields: Set<string>;
             updatePreview();
         });
 
-        // ── Custom Border Radius Slider ──
-        const brRow = bgSection.createDiv();
-        brRow.setCssStyles({
-            display: 'flex', alignItems: 'center', gap: '10px',
-            marginTop: '10px', padding: '8px 4px'
-        });
+        const brItem = bgSliderPair.createDiv({ cls: 'cf-ap-slider-item' });
+        brItem.setAttribute("title", t("modal.color_picker.border_radius"));
+        const brHead = brItem.createDiv({ cls: 'cf-ap-slider-head' });
+        const brIconWrap = brHead.createSpan({ cls: 'cf-ap-slider-icon' });
+        obsidian.setIcon(brIconWrap.createSpan({ cls: 'cf-ap-slider-svg' }), "scan");
+        brIconWrap.createSpan({ text: t("modal.color_picker.border_radius"), cls: 'cf-ap-slider-name' });
+        const brValLabel = brHead.createSpan({ cls: 'cf-ap-slider-val' });
 
-        const brLabel = brRow.createSpan({ text: t("modal.color_picker.border_radius") });
-        brLabel.setCssStyles({ fontSize: '0.78em', fontWeight: '700', color: 'var(--text-muted)', whiteSpace: 'nowrap' });
-
-        const brSlider = brRow.createEl('input', { type: 'range' });
+        const brSlider = brItem.createEl('input', { type: 'range', cls: 'cf-ap-range' });
         brSlider.min = '0'; brSlider.max = '50';
+        brSlider.setAttribute("aria-label", t("modal.color_picker.border_radius"));
         const defaultBr = this.plugin.settings.folderBorderRadius ?? 6;
         brSlider.value = String(this.folderStyle.borderRadius ?? defaultBr);
-        brSlider.setCssStyles({ flex: '1', cursor: 'pointer' });
-
-        const brValLabel = brRow.createSpan();
-        brValLabel.setCssStyles({ fontSize: '0.78em', fontWeight: '700', color: 'var(--text-normal)', minWidth: '34px', textAlign: 'right' });
         brValLabel.textContent = `${brSlider.value}px`;
 
         brSlider.addEventListener('input', () => {
@@ -510,35 +496,25 @@ modifiedFields: Set<string>;
         });
 
         // ── SECTION: Text Color ──
-        const txtSection = ap.createDiv({ cls: 'cf-picker-section' });
         const isColorFocus = this.focusSection === 'color';
-        txtSection.setCssStyles({
-            padding: "10px", borderRadius: "8px", 
-            border: isColorFocus ? "1px solid var(--interactive-accent)" : "1px solid var(--background-modifier-border)",
-            backgroundColor: isColorFocus ? "rgba(var(--interactive-accent-rgb), 0.05)" : "rgba(var(--mono-rgb-100), 0.03)", 
-            marginBottom: "12px",
-            transition: "all 0.5s ease"
-        });
-        if (isColorFocus) txtSection.setCssStyles({ boxShadow: "0 0 15px rgba(var(--interactive-accent-rgb), 0.15)" });
+        const txtSection = apGrid.createDiv({ cls: `cf-ap-card${isColorFocus ? ' is-focused' : ''}` });
 
-        const txtHeader = txtSection.createDiv();
-        txtHeader.setCssStyles({ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "8px" });
-        const txtLabel = txtHeader.createDiv();
-        txtLabel.setCssStyles({ fontSize: "0.85em", fontWeight: "700", color: "var(--text-normal)", opacity: "0.9" });
-        txtLabel.textContent = t("modal.color_picker.text_styling");
+        const txtHeader = txtSection.createDiv({ cls: 'cf-ap-card-header' });
+        const txtTitleWrap = txtHeader.createDiv({ cls: 'cf-ap-card-title-wrap' });
+        obsidian.setIcon(txtTitleWrap.createSpan(), "type");
+        txtTitleWrap.createSpan({ text: t("modal.color_picker.text_styling") });
 
-        const txtActionsRow = txtHeader.createDiv();
-        txtActionsRow.setCssStyles({ display: "flex", gap: "6px" });
+        const txtActionsRow = txtHeader.createDiv({ cls: 'cf-ap-actions' });
 
-        const resetTxtBtn = txtActionsRow.createEl("button", { text: t("modal.color_picker.reset_txt") });
-        resetTxtBtn.setCssStyles({ padding: "2px 6px", borderRadius: "4px", fontSize: "0.7em", border: "1px solid var(--background-modifier-border)", background: "none", color: "var(--text-muted)", cursor: "pointer" });
-        
-        const applyTxtBtn = txtActionsRow.createEl("button", { text: t("modal.color_picker.apply_txt") });
-        applyTxtBtn.setCssStyles({
-            padding: "2px 8px", borderRadius: "4px", fontSize: "0.7em", fontWeight: "600",
-            cursor: "pointer", border: "1px solid var(--interactive-accent)",
-            background: "var(--interactive-accent)", color: "var(--text-on-accent)"
-        });
+        const resetTxtBtn = txtActionsRow.createEl("button", { type: "button", cls: "cf-ap-icon-btn" });
+        obsidian.setIcon(resetTxtBtn, "rotate-ccw");
+        resetTxtBtn.setAttribute("aria-label", t("modal.color_picker.reset_txt"));
+        resetTxtBtn.setAttribute("title", t("modal.color_picker.reset_txt"));
+
+        const applyTxtBtn = txtActionsRow.createEl("button", { type: "button", cls: "cf-ap-icon-btn is-primary" });
+        obsidian.setIcon(applyTxtBtn, "check");
+        applyTxtBtn.setAttribute("aria-label", t("modal.color_picker.apply_txt"));
+        applyTxtBtn.setAttribute("title", t("modal.color_picker.apply_txt"));
         applyTxtBtn.onclick = async () => {
             const path = this.item.path;
             const existing = (StyleResolver.getStyle(this.plugin, path) || {});
@@ -580,8 +556,11 @@ modifiedFields: Set<string>;
             this.close();
         };
 
-        const textPickerLabel = txtSection.createDiv({ text: this.folderStyle.textGradient ? t("modal.color_picker.start_color") : t("modal.color_picker.text_color") });
-        textPickerLabel.setCssStyles({ fontSize: "0.78em", fontWeight: "700", color: "var(--text-muted)", marginBottom: "4px" });
+        const textPickerLabel = txtSection.createDiv({
+            text: t("modal.color_picker.start_color"),
+            cls: 'cf-ap-sub-label'
+        });
+        textPickerLabel.setCssStyles({ display: this.folderStyle.textGradient ? "block" : "none" });
 
         const textPickerContainer = txtSection.createDiv();
         const textPicker = createVisualColorPicker(textPickerContainer, this.folderStyle.textColor || '#ffffff', (hex) => {
@@ -593,20 +572,18 @@ modifiedFields: Set<string>;
         let brightValLabel: HTMLSpanElement | null = null;
         const isRootFolder = this.isFolder && (!this.item.path.includes("/") || this.item.path === "/");
 
-        let boldToggle: obsidian.ToggleComponent | null = null;
-        let italicToggle: obsidian.ToggleComponent | null = null;
-        let gradToggle: obsidian.ToggleComponent | null = null;
+        let boldBtnEl: HTMLButtonElement | null = null;
+        let italicBtnEl: HTMLButtonElement | null = null;
+        let gradBtnEl: HTMLButtonElement | null = null;
 
         // End color picker row
         const gradEndSection = txtSection.createDiv();
         gradEndSection.setCssStyles({
-            marginTop: "12px",
-            display: this.folderStyle.textGradient ? "block" : "none"
+            display: this.folderStyle.textGradient ? "flex" : "none",
+            flexDirection: "column",
+            gap: "6px"
         });
-        const gradEndLabel = gradEndSection.createDiv({ text: t("modal.color_picker.end_color") });
-        gradEndLabel.setCssStyles({
-            fontSize: "0.78em", fontWeight: "700", color: "var(--text-muted)", marginBottom: "4px"
-        });
+        gradEndSection.createDiv({ text: t("modal.color_picker.end_color"), cls: 'cf-ap-sub-label' });
         const gradEndPickerWrap = gradEndSection.createDiv();
         const gradEndPicker = createVisualColorPicker(gradEndPickerWrap, this.folderStyle.textGradientEnd || '#00ffff', (hex) => {
             this.folderStyle.textGradientEnd = hex;
@@ -615,20 +592,17 @@ modifiedFields: Set<string>;
         }, { showAlpha: false });
 
         if (isRootFolder) {
-            const brightRow = gradEndSection.createDiv();
-            brightRow.setCssStyles({
-                display: 'flex', alignItems: 'center', gap: '10px', marginTop: '12px'
-            });
-            const brightLabel = brightRow.createSpan({ text: t("modal.color_picker.brightness") });
-            brightLabel.setCssStyles({ fontSize: '0.78em', fontWeight: '700', color: 'var(--text-muted)', whiteSpace: 'nowrap' });
+            const brightItem = gradEndSection.createDiv({ cls: 'cf-ap-slider-item' });
+            brightItem.setAttribute("title", t("modal.color_picker.brightness"));
+            const brightHead = brightItem.createDiv({ cls: 'cf-ap-slider-head' });
+            const brightIconWrap = brightHead.createSpan({ cls: 'cf-ap-slider-icon' });
+            obsidian.setIcon(brightIconWrap.createSpan({ cls: 'cf-ap-slider-svg' }), "sun");
+            brightIconWrap.createSpan({ text: t("modal.color_picker.brightness"), cls: 'cf-ap-slider-name' });
+            brightValLabel = brightHead.createSpan({ cls: 'cf-ap-slider-val' });
 
-            brightSlider = brightRow.createEl('input', { type: 'range' });
+            brightSlider = brightItem.createEl('input', { type: 'range', cls: 'cf-ap-range' });
             brightSlider.min = '1'; brightSlider.max = '100';
             brightSlider.value = String(this.folderStyle.rainbowBrightness !== undefined ? this.folderStyle.rainbowBrightness : 50);
-            brightSlider.setCssStyles({ flex: '1', cursor: 'pointer' });
-
-            brightValLabel = brightRow.createSpan();
-            brightValLabel.setCssStyles({ fontSize: '0.78em', fontWeight: '700', color: 'var(--text-normal)', minWidth: '34px', textAlign: 'right' });
             brightValLabel.textContent = `${brightSlider.value}`;
 
             brightSlider.addEventListener('input', () => {
@@ -649,13 +623,17 @@ modifiedFields: Set<string>;
             this.modifiedFields.add('textGradientEnd');
             this.folderStyle.rainbowBrightness = 50;
             this.modifiedFields.add('rainbowBrightness');
-            
-            if (gradToggle !== null) gradToggle.setValue(false);
-            if (boldToggle !== null) boldToggle.setValue(false);
-            if (italicToggle !== null) italicToggle.setValue(false);
+            this.folderStyle.isBold = false;
+            this.modifiedFields.add('isBold');
+            this.folderStyle.isItalic = false;
+            this.modifiedFields.add('isItalic');
+
+            boldBtnEl?.classList.remove('is-active');
+            italicBtnEl?.classList.remove('is-active');
+            gradBtnEl?.classList.remove('is-active');
 
             gradEndSection.setCssStyles({ display: "none" });
-            textPickerLabel.setText("Text color");
+            textPickerLabel.setCssStyles({ display: "none" });
             textPicker.setHex('#ffffff');
             gradEndPicker.setHex('#00ffff');
             if (brightSlider && brightValLabel) {
@@ -665,59 +643,67 @@ modifiedFields: Set<string>;
             updatePreview();
         };
 
-        // Typography settings section using native Obsidian Settings (Toggle Switch components)
-        const typoContainer = txtSection.createDiv();
-        typoContainer.setCssStyles({ marginTop: "12px", borderTop: "1px solid var(--background-modifier-border)", paddingTop: "8px" });
+        // Compact Icon Toolbar for Bold / Italic / Rainbow Gradient
+        const typoBar = txtSection.createDiv({ cls: 'cf-ap-typo-bar' });
 
-        new obsidian.Setting(typoContainer)
-            .setName(t("modal.color_picker.bold_text"))
-            .addToggle(toggle => {
-                boldToggle = toggle;
-                toggle.setValue(!!this.folderStyle.isBold)
-                    .onChange(value => {
-                        this.folderStyle.isBold = value;
-                        this.modifiedFields.add('isBold');
-                        updatePreview();
-                    });
-            });
+        boldBtnEl = typoBar.createEl("button", {
+            type: "button",
+            cls: `cf-ap-typo-btn${this.folderStyle.isBold ? " is-active" : ""}`
+        });
+        obsidian.setIcon(boldBtnEl, "bold");
+        boldBtnEl.setAttribute("aria-label", t("modal.color_picker.bold_text"));
+        boldBtnEl.setAttribute("title", t("modal.color_picker.bold_text"));
+        boldBtnEl.onclick = () => {
+            const next = !this.folderStyle.isBold;
+            this.folderStyle.isBold = next;
+            this.modifiedFields.add('isBold');
+            boldBtnEl?.classList.toggle('is-active', next);
+            updatePreview();
+        };
 
-        new obsidian.Setting(typoContainer)
-            .setName(t("modal.color_picker.italic_text"))
-            .addToggle(toggle => {
-                italicToggle = toggle;
-                toggle.setValue(!!this.folderStyle.isItalic)
-                    .onChange(value => {
-                        this.folderStyle.isItalic = value;
-                        this.modifiedFields.add('isItalic');
-                        updatePreview();
-                    });
-            });
+        italicBtnEl = typoBar.createEl("button", {
+            type: "button",
+            cls: `cf-ap-typo-btn${this.folderStyle.isItalic ? " is-active" : ""}`
+        });
+        obsidian.setIcon(italicBtnEl, "italic");
+        italicBtnEl.setAttribute("aria-label", t("modal.color_picker.italic_text"));
+        italicBtnEl.setAttribute("title", t("modal.color_picker.italic_text"));
+        italicBtnEl.onclick = () => {
+            const next = !this.folderStyle.isItalic;
+            this.folderStyle.isItalic = next;
+            this.modifiedFields.add('isItalic');
+            italicBtnEl?.classList.toggle('is-active', next);
+            updatePreview();
+        };
 
-        new obsidian.Setting(typoContainer)
-            .setName(t("modal.color_picker.custom_rainbow"))
-            .addToggle(toggle => {
-                gradToggle = toggle;
-                toggle.setValue(!!this.folderStyle.textGradient)
-                    .onChange(value => {
-                        this.folderStyle.textGradient = value;
-                        this.modifiedFields.add('textGradient');
-                        gradEndSection.setCssStyles({ display: value ? "block" : "none" });
-                        textPickerLabel.setText(value ? "Start Color" : "Text Color");
-                        if (value) {
-                            if (!this.folderStyle.textColor) {
-                                this.folderStyle.textColor = '#ffffff';
-                                this.modifiedFields.add('textColor');
-                                textPicker.setHex('#ffffff');
-                            }
-                            if (!this.folderStyle.textGradientEnd) {
-                                this.folderStyle.textGradientEnd = '#00ffff';
-                                this.modifiedFields.add('textGradientEnd');
-                                gradEndPicker.setHex('#00ffff');
-                            }
-                        }
-                        updatePreview();
-                    });
-            });
+        gradBtnEl = typoBar.createEl("button", {
+            type: "button",
+            cls: `cf-ap-typo-btn${this.folderStyle.textGradient ? " is-active" : ""}`
+        });
+        obsidian.setIcon(gradBtnEl, "rainbow");
+        gradBtnEl.setAttribute("aria-label", t("modal.color_picker.custom_rainbow"));
+        gradBtnEl.setAttribute("title", t("modal.color_picker.custom_rainbow"));
+        gradBtnEl.onclick = () => {
+            const value = !this.folderStyle.textGradient;
+            this.folderStyle.textGradient = value;
+            this.modifiedFields.add('textGradient');
+            gradBtnEl?.classList.toggle('is-active', value);
+            gradEndSection.setCssStyles({ display: value ? "flex" : "none" });
+            textPickerLabel.setCssStyles({ display: value ? "block" : "none" });
+            if (value) {
+                if (!this.folderStyle.textColor) {
+                    this.folderStyle.textColor = '#ffffff';
+                    this.modifiedFields.add('textColor');
+                    textPicker.setHex('#ffffff');
+                }
+                if (!this.folderStyle.textGradientEnd) {
+                    this.folderStyle.textGradientEnd = '#00ffff';
+                    this.modifiedFields.add('textGradientEnd');
+                    gradEndPicker.setHex('#00ffff');
+                }
+            }
+            updatePreview();
+        };
 
         // Quick Apply Buttons for Appearance
         // Icon selection tab info...
