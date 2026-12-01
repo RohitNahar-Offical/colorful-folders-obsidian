@@ -21,6 +21,7 @@ export class AnimationViewportManager {
     private _getAllContainers: () => HTMLElement[];
     private _getRawSvg: (iconId: string) => string;
     private _getPlaybackMode: () => AnimatedIconPlaybackMode;
+    private _getSpeed: () => number;
 
     constructor(
         classifier: AnimationClassifier,
@@ -28,7 +29,8 @@ export class AnimationViewportManager {
         getOpenDocuments: () => Document[],
         getAllContainers: () => HTMLElement[],
         getRawSvg?: (iconId: string) => string,
-        getPlaybackMode?: () => AnimatedIconPlaybackMode
+        getPlaybackMode?: () => AnimatedIconPlaybackMode,
+        getSpeed?: () => number
     ) {
         this._classifier = classifier;
         this._templateFactory = templateFactory;
@@ -36,6 +38,7 @@ export class AnimationViewportManager {
         this._getAllContainers = getAllContainers;
         this._getRawSvg = getRawSvg || (() => '');
         this._getPlaybackMode = getPlaybackMode || (() => 'play-once-on-scroll');
+        this._getSpeed = getSpeed || (() => 1);
 
         if (typeof IntersectionObserver !== 'undefined') {
             this._intersectionObserver = new IntersectionObserver((entries) => {
@@ -187,8 +190,8 @@ export class AnimationViewportManager {
         const mode = this._getPlaybackMode();
 
         if (this._classifier.isSmilAnimated(iconId, rawSvg)) {
-            const isLooping = mode === 'continuous' || this._classifier.isLoopingAnimatedIcon(iconId, rawSvg);
-            const template = this._templateFactory.getTemplate(iconId, rawSvg, isLooping, mode);
+            const isLooping = this._classifier.isLoopingAnimatedIcon(iconId, rawSvg);
+            const template = this._templateFactory.getTemplate(iconId, rawSvg, isLooping, mode, this._getSpeed());
             if (!template) return;
 
             const freshSvg = template.querySelector('svg')?.cloneNode(true);

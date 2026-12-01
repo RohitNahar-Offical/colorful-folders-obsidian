@@ -164,7 +164,7 @@ export const DEFAULT_SETTINGS: ColorfulFoldersSettings = {
     showCollapseIndicator: true,
     folderBorderRadius: 10,
     enableStaircaseHack: false,
-    animationSpeed: 1,
+    animationSpeed: 0.5,
     animatedIconPlaybackMode: "play-once-on-scroll",
     aiProvider: "ollama",
     aiApiKey: "",

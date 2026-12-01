@@ -32,6 +32,7 @@ export class AnimatedIconService {
     private _registeredAnimatedTargets = new Map<string, RegisteredAnimatedTarget>();
     private _hasAnimatedCache: boolean | null = null;
     private _lastPlaybackMode: AnimatedIconPlaybackMode | null = null;
+    private _lastSpeed: number | null = null;
 
     constructor(plugin: IColorfulFoldersPlugin) {
         this.plugin = plugin;
@@ -43,19 +44,26 @@ export class AnimatedIconService {
             () => this.plugin.getOpenDocuments(),
             () => this.getAllNavContainers(),
             (id: string) => this.plugin.iconManager?.getRawIconSvg(id) || '',
-            () => this.getPlaybackMode()
+            () => this.getPlaybackMode(),
+            () => this.getPlaybackSpeed()
         );
         this.playbackEngine = new AnimationPlaybackEngine(
             this.classifier,
             this.templateFactory,
             (id: string) => this.plugin.iconManager?.getRawIconSvg(id) || '',
-            () => this.getPlaybackMode()
+            () => this.getPlaybackMode(),
+            () => this.getPlaybackSpeed()
         );
         this.domMounter = new AnimationDomMounter(this.templateFactory, this.viewportManager, this.classifier);
     }
 
     public getPlaybackMode(): AnimatedIconPlaybackMode {
         return this.plugin.settings?.animatedIconPlaybackMode ?? 'play-once-on-scroll';
+    }
+
+    public getPlaybackSpeed(): number {
+        const s = this.plugin.settings?.animationSpeed ?? 0.5;
+        return s > 0 ? s : 0.5;
     }
 
     /**
@@ -93,8 +101,8 @@ export class AnimatedIconService {
         const raw = this.plugin.iconManager?.getRawIconSvg(iconId);
         if (!raw) return null;
         const mode = this.getPlaybackMode();
-        const isLooping = mode === 'continuous' || this.isLoopingAnimatedIcon(iconId);
-        return this.templateFactory.getTemplate(iconId, raw, isLooping, mode);
+        const isLooping = this.isLoopingAnimatedIcon(iconId);
+        return this.templateFactory.getTemplate(iconId, raw, isLooping, mode, this.getPlaybackSpeed());
     }
 
     /**
@@ -286,7 +294,8 @@ export class AnimatedIconService {
             (id: string) => this.plugin.iconManager?.getRawIconSvg(id) || '',
             scopes !== undefined,
             mode,
-            forceRemount
+            forceRemount,
+            this.getPlaybackSpeed()
         );
     }
 
@@ -294,15 +303,17 @@ export class AnimatedIconService {
      * Synchronizes animation settings (e.g. speed factor and playback mode) to CSS custom properties and live DOM.
      */
     public syncSettings(): void {
-        const speed = this.plugin.settings?.animationSpeed ?? 1;
+        const speed = this.getPlaybackSpeed();
         const mode = this.getPlaybackMode();
         this.viewportManager.syncSpeed(speed);
         this.viewportManager.syncPlaybackMode(mode);
 
-        if (this._lastPlaybackMode !== null && this._lastPlaybackMode !== mode) {
+        if ((this._lastPlaybackMode !== null && this._lastPlaybackMode !== mode) ||
+            (this._lastSpeed !== null && this._lastSpeed !== speed)) {
             this.syncAnimatedIcons(undefined, true);
         }
         this._lastPlaybackMode = mode;
+        this._lastSpeed = speed;
     }
 
     /**

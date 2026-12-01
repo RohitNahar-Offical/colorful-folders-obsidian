@@ -252,23 +252,24 @@ export class IconSettingSection extends SettingSection {
                     })
             );
 
-        new obsidian.Setting(animCard)
+        const currentSpeed = this.plugin.settings.animationSpeed ?? 0.5;
+        const speedSetting = new obsidian.Setting(animCard)
             .setName("Animation speed")
-            .setDesc("Scale all icon timers proportionally while keeping fast and slow icon nuances.")
-            .addDropdown(dropdown =>
-                dropdown
-                    .addOption("0.5", "0.5x (Slow)")
-                    .addOption("1", "1x (Normal)")
-                    .addOption("1.5", "1.5x (Fast)")
-                    .addOption("2", "2x (Snappy)")
-                    .setValue(String(this.plugin.settings.animationSpeed ?? 1))
-                    .onChange(async (value) => {
-                        this.plugin.settings.animationSpeed = Number(value);
-                        await this.plugin.saveSettings();
-                        this.plugin.animatedIconService?.syncSettings();
-                        this.plugin.generateStylesDebounced();
-                    })
-            );
+            .setDesc(`Scale all icon timers proportionally (${currentSpeed}x).`);
+
+        speedSetting.addSlider(slider =>
+            slider
+                .setLimits(0.25, 2.5, 0.05)
+                .setValue(currentSpeed)
+                .onChange(async (value) => {
+                    const rounded = Math.round(value * 100) / 100;
+                    this.plugin.settings.animationSpeed = rounded;
+                    speedSetting.setDesc(`Scale all icon timers proportionally (${rounded}x).`);
+                    await this.plugin.saveSettings();
+                    this.plugin.animatedIconService?.syncSettings();
+                    this.plugin.generateStylesDebounced();
+                })
+        );
 
         if (this.plugin.settings.autoIcons) {
             new obsidian.Setting(autoCard)

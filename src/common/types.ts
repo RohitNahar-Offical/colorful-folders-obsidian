@@ -170,7 +170,7 @@ export interface IconAnimationSettings {
 }
 
 export const DEFAULT_ANIMATION_SETTINGS: IconAnimationSettings = {
-    animationSpeed: 1,
+    animationSpeed: 0.5,
     animatedIconPlaybackMode: 'play-once-on-scroll',
 };
 

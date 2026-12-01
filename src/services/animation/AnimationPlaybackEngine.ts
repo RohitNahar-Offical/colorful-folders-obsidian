@@ -11,17 +11,20 @@ export class AnimationPlaybackEngine {
     private _templateFactory: AnimationTemplateFactory;
     private _getRawSvg: (iconId: string) => string;
     private _getPlaybackMode: () => AnimatedIconPlaybackMode;
+    private _getSpeed: () => number;
 
     constructor(
         classifier: AnimationClassifier,
         templateFactory: AnimationTemplateFactory,
         getRawSvg?: (iconId: string) => string,
-        getPlaybackMode?: () => AnimatedIconPlaybackMode
+        getPlaybackMode?: () => AnimatedIconPlaybackMode,
+        getSpeed?: () => number
     ) {
         this._classifier = classifier;
         this._templateFactory = templateFactory;
         this._getRawSvg = getRawSvg || (() => '');
         this._getPlaybackMode = getPlaybackMode || (() => 'play-once-on-scroll');
+        this._getSpeed = getSpeed || (() => 1);
     }
 
     /**
@@ -79,7 +82,7 @@ export class AnimationPlaybackEngine {
         // Strategy 2: SMIL animations (line-md, generative, meteocons, etc.)
         if (this._classifier.isSmilAnimated(iconId, raw)) {
             const mode = this._getPlaybackMode();
-            const template = this._templateFactory.getTemplate(iconId, raw, isLooping || mode === 'continuous', mode);
+            const template = this._templateFactory.getTemplate(iconId, raw, isLooping, mode, this._getSpeed());
             if (template) {
                 const freshSvg = (template.querySelector('svg')?.cloneNode(true) || null) as SVGElement | null;
                 const oldSvg = el.querySelector('svg');

@@ -52,7 +52,8 @@ export class AnimationDomMounter {
         getRawSvg: (iconId: string) => string,
         scoped = false,
         playbackMode: AnimatedIconPlaybackMode = 'play-once-on-scroll',
-        forceRemount = false
+        forceRemount = false,
+        speed = 1
     ): void {
         if (containers.length === 0 || animatedTargetsMap.size === 0) return;
 
@@ -64,9 +65,9 @@ export class AnimationDomMounter {
 
             // 2. Mount or update active animated icons for each target
             if (scoped) {
-                this.mountScopedTargets(container, animatedTargetsMap, customFolderColors, customIcons, getRawSvg, playbackMode, forceRemount);
+                this.mountScopedTargets(container, animatedTargetsMap, customFolderColors, customIcons, getRawSvg, playbackMode, forceRemount, speed);
             } else {
-                this.mountActiveTargets(container, animatedTargetsMap, customFolderColors, customIcons, getRawSvg, playbackMode, forceRemount);
+                this.mountActiveTargets(container, animatedTargetsMap, customFolderColors, customIcons, getRawSvg, playbackMode, forceRemount, speed);
             }
         }
     }
@@ -108,7 +109,8 @@ export class AnimationDomMounter {
         customIcons: Record<string, unknown>,
         getRawSvg: (iconId: string) => string,
         playbackMode: AnimatedIconPlaybackMode,
-        forceRemount: boolean
+        forceRemount: boolean,
+        speed: number
     ): void {
         for (const [targetPath, targetConfig] of targetsMap.entries()) {
             const safePath = safeEscape(targetPath);
@@ -116,7 +118,7 @@ export class AnimationDomMounter {
                 `${ANIMATION_SELECTORS.TARGET_ROW_IS}[data-path="${safePath}"]`
             );
             if (titleEl) {
-                this.mountTarget(titleEl, targetPath, targetConfig, customFolderColors, customIcons, getRawSvg, playbackMode, forceRemount);
+                this.mountTarget(titleEl, targetPath, targetConfig, customFolderColors, customIcons, getRawSvg, playbackMode, forceRemount, speed);
             }
         }
     }
@@ -128,7 +130,8 @@ export class AnimationDomMounter {
         customIcons: Record<string, unknown>,
         getRawSvg: (iconId: string) => string,
         playbackMode: AnimatedIconPlaybackMode,
-        forceRemount: boolean
+        forceRemount: boolean,
+        speed: number
     ): void {
         const rows: HTMLElement[] = [];
         if (scope.matches(ANIMATION_SELECTORS.TARGET_ROW_IS) && scope.hasAttribute('data-path')) {
@@ -142,7 +145,7 @@ export class AnimationDomMounter {
             const targetPath = titleEl.getAttribute('data-path');
             const targetConfig = targetPath ? targetsMap.get(targetPath) : undefined;
             if (targetPath && targetConfig) {
-                this.mountTarget(titleEl, targetPath, targetConfig, customFolderColors, customIcons, getRawSvg, playbackMode, forceRemount);
+                this.mountTarget(titleEl, targetPath, targetConfig, customFolderColors, customIcons, getRawSvg, playbackMode, forceRemount, speed);
             }
         }
     }
@@ -155,7 +158,8 @@ export class AnimationDomMounter {
         customIcons: Record<string, unknown>,
         getRawSvg: (iconId: string) => string,
         playbackMode: AnimatedIconPlaybackMode,
-        forceRemount: boolean
+        forceRemount: boolean,
+        speed: number
     ): void {
         const textEl = titleEl.querySelector<HTMLElement>(ANIMATION_SELECTORS.NAV_TEXT);
         if (!textEl) return;
@@ -171,17 +175,17 @@ export class AnimationDomMounter {
 
         // Folder closed/open states and file default/active states are independent.
         if (targetConfig.iconId) {
-            this.mountOrUpdateLiveIcon(titleEl, textEl, nnIconSlot, targetConfig.iconId, null, 'both', customIconColor, getRawSvg, playbackMode, forceRemount);
+            this.mountOrUpdateLiveIcon(titleEl, textEl, nnIconSlot, targetConfig.iconId, null, 'both', customIconColor, getRawSvg, playbackMode, forceRemount, speed);
         } else {
             if (targetConfig.closedIconId) {
-                this.mountOrUpdateLiveIcon(titleEl, textEl, nnIconSlot, targetConfig.closedIconId, 'cf-animated-closed', 'closed', customIconColor, getRawSvg, playbackMode, forceRemount);
+                this.mountOrUpdateLiveIcon(titleEl, textEl, nnIconSlot, targetConfig.closedIconId, 'cf-animated-closed', 'closed', customIconColor, getRawSvg, playbackMode, forceRemount, speed);
             }
             if (targetConfig.openIconId) {
-                this.mountOrUpdateLiveIcon(titleEl, textEl, nnIconSlot, targetConfig.openIconId, 'cf-animated-open', 'open', customIconColor, getRawSvg, playbackMode, forceRemount);
+                this.mountOrUpdateLiveIcon(titleEl, textEl, nnIconSlot, targetConfig.openIconId, 'cf-animated-open', 'open', customIconColor, getRawSvg, playbackMode, forceRemount, speed);
             }
         }
         if (targetConfig.activeIconId) {
-            this.mountOrUpdateLiveIcon(titleEl, textEl, nnIconSlot, targetConfig.activeIconId, 'cf-animated-active-file', 'active', customIconColor, getRawSvg, playbackMode, forceRemount);
+            this.mountOrUpdateLiveIcon(titleEl, textEl, nnIconSlot, targetConfig.activeIconId, 'cf-animated-active-file', 'active', customIconColor, getRawSvg, playbackMode, forceRemount, speed);
         }
     }
 
@@ -209,11 +213,12 @@ export class AnimationDomMounter {
         customIconColor: string | undefined,
         getRawSvg: (iconId: string) => string,
         playbackMode: AnimatedIconPlaybackMode,
-        forceRemount: boolean
+        forceRemount: boolean,
+        speed: number
     ): void {
         const rawSvg = getRawSvg(iconId);
-        const isLooping = playbackMode === 'continuous' || this._classifier.isLoopingAnimatedIcon(iconId, rawSvg);
-        const template = this._templateFactory.getTemplate(iconId, rawSvg, isLooping, playbackMode);
+        const isLooping = this._classifier.isLoopingAnimatedIcon(iconId, rawSvg);
+        const template = this._templateFactory.getTemplate(iconId, rawSvg, isLooping, playbackMode, speed);
         if (!template) return;
 
         const selector = stateCls

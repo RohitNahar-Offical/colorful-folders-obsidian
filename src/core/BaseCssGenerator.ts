@@ -108,7 +108,7 @@ export function generateGlobalBaseCss(settings: ColorfulFoldersSettings): string
         body .nav-files-container, :root {
             --cf-animated-icon-size: ${defaultAnimIconSize};
             --cf-icon-base-duration: 600ms;
-            --cf-icon-speed-scale: 1;
+            --cf-icon-speed-scale: 0.5;
             --cf-icon-play-state: running;
         }
 
