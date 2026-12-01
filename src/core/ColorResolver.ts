@@ -1,7 +1,6 @@
 import { ColorfulFoldersSettings, FolderStyle } from '../common/types';
 import { PALETTES } from '../common/constants';
 import { hexToRgbObj, adjustBrightnessRgb, adjustBrightnessValues, parseCustomPalette, hashString, rgbToHex } from '../common/utils';
-import { LRUCache } from '../common/LRUCache';
 
 export function isDarkMode(): boolean {
     return activeDocument.body.classList.contains('theme-dark');
@@ -58,7 +57,7 @@ export function getFastFolderScopeDepth(path: string, isFile: boolean): number {
 }
 
 export class ColorResolver {
-    private static textColorCache = new LRUCache<string, string>(1024);
+    private static textColorCache = new Map<string, string>();
     /** Heatmap age limits (days) for short palettes; set from settings. */
     public static heatmapDays: number[] = [1, 3, 7, 15, 30];
 
@@ -140,25 +139,24 @@ export class ColorResolver {
         fileColorMode: string = "mixed",
         now: number = Date.now()
     ): { rgb: string, hex: string } {
-        const isHierarchyMode = colorMode === "hierarchy";
-        const fastDepth = isHierarchyMode ? getFastFolderScopeDepth(path, isFile) : depth;
-        const effectiveDepth = isHierarchyMode ? fastDepth : depth;
-
         if (customStyle?.hex) {
             const cp = parseCustomPalette(customStyle.hex);
+            if (cp) return cp[0];
             const rgb = hexToRgbObj(customStyle.hex);
-            return cp
-                ? cp[0]
-                : (rgb ? { rgb: `${rgb.r}, ${rgb.g}, ${rgb.b}`, hex: customStyle.hex } : palette[0]);
+            return rgb ? { rgb: `${rgb.r}, ${rgb.g}, ${rgb.b}`, hex: customStyle.hex } : palette[0];
         } else if (inheritedStyle?.applyToSubfolders && !isFile && passedColor) {
             return passedColor;
         } else if (inheritedStyle?.applyToSubfolders && !isFile && inheritedStyle.hex) {
             const cp = parseCustomPalette(inheritedStyle.hex);
+            if (cp) return cp[0];
             const rgb = hexToRgbObj(inheritedStyle.hex);
-            return cp
-                ? cp[0]
-                : (rgb ? { rgb: `${rgb.r}, ${rgb.g}, ${rgb.b}`, hex: inheritedStyle.hex } : palette[0]);
-        } else if (isFile) {
+            return rgb ? { rgb: `${rgb.r}, ${rgb.g}, ${rgb.b}`, hex: inheritedStyle.hex } : palette[0];
+        }
+
+        const isHierarchyMode = colorMode === "hierarchy";
+        const effectiveDepth = isHierarchyMode ? getFastFolderScopeDepth(path, isFile) : depth;
+
+        if (isFile) {
             const parentColor = passedColor ?? (isHierarchyMode 
                 ? ColorResolver.getFolderColorByMode(colorMode, 0, effectiveDepth, rootIndex, cycleOffset, palette, heatmapMtime, now)
                 : (depth > 0 ? ColorResolver.getFolderColorByMode(colorMode, 0, depth, rootIndex, cycleOffset, palette, heatmapMtime, now) : null));
@@ -179,9 +177,10 @@ export class ColorResolver {
             } else if (fileColorMode === "sequential") {
                 return palette[(validIndex + cycleOffset) % palette.length];
             } else if (fileColorMode === "none") {
+                if (parentColor) return parentColor;
                 const gHex = globalBackgroundColor || "";
                 const gRgb = hexToRgbObj(gHex);
-                return parentColor ?? (gRgb ? { rgb: `${gRgb.r}, ${gRgb.g}, ${gRgb.b}`, hex: gHex } : { rgb: "var(--text-normal-rgb)", hex: "var(--text-normal)" });
+                return gRgb ? { rgb: `${gRgb.r}, ${gRgb.g}, ${gRgb.b}`, hex: gHex } : { rgb: "var(--text-normal-rgb)", hex: "var(--text-normal)" };
             } else {
                 // "mixed" (Name hash)
                 const nameHash = hashString(name);
@@ -243,7 +242,7 @@ export class ColorResolver {
             if (op < 0.10) {
                 op = 0.05;
             }
-            return parseFloat(op.toFixed(3));
+            return Math.round(op * 1000) / 1000;
         }
     }
 

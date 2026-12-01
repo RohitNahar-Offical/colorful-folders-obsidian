@@ -22,6 +22,7 @@ export class StyleGenerator {
     app: obsidian.App;
 
     private static readonly CF_FILE_TEXT_ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 18px; height: 18px; opacity: 0.85;"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>`;
+    private static readonly NAME_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
     private static readonly CF_FILE_TEXT_ICON_MASK_URL = `url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%20fill%3D%22none%22%20stroke%3D%22%23000000%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%3Cpath%20d%3D%22M14.5%202H6a2%202%200%200%200-2%202v16a2%202%200%200%202%202h12a2%202%200%200%202-2V7.5L14.5%202z%22%2F%3E%3Cpolyline%20points%3D%2214%202%2014%208%2020%208%22%2F%3E%3C%2Fsvg%3E")`;
     private static readonly SPACED_TEXT_CSS = `
         letter-spacing: 1px !important;
@@ -63,13 +64,22 @@ export class StyleGenerator {
 
     private _cachedPackOrderKey: string = '';
     private _cachedEffectivePackOrder: string[] = [];
+    private _lastOrderRef: string[] | null = null;
+    private _lastOrderLen = -1;
+    private _lastWide = false;
 
     private getEffectivePackOrder(): string[] {
         const order = this.settings.iconPackPriorityOrder || DEFAULT_ICON_PACK_ORDER;
         const isWide = !!this.settings.wideAutoIcons;
+        if (this._lastOrderRef === order && this._lastOrderLen === order.length && this._lastWide === isWide) {
+            return this._cachedEffectivePackOrder;
+        }
         const key = `${isWide ? 'w' : 'n'}::${order.join(',')}`;
 
         if (this._cachedPackOrderKey === key) {
+            this._lastOrderRef = order;
+            this._lastOrderLen = order.length;
+            this._lastWide = isWide;
             return this._cachedEffectivePackOrder;
         }
 
@@ -80,6 +90,9 @@ export class StyleGenerator {
 
         this._cachedPackOrderKey = key;
         this._cachedEffectivePackOrder = effective;
+        this._lastOrderRef = order;
+        this._lastOrderLen = order.length;
+        this._lastWide = isWide;
         return effective;
     }
 
@@ -87,12 +100,17 @@ export class StyleGenerator {
         if (!data) return "";
 
         const userOrder = this.getEffectivePackOrder();
+        const baseLucideValid = data.lucide ? this.isValidIconStr(data.lucide) : false;
+        let packHitResolved = false;
+        let packHit: string | null = null;
+        let packHitValid = false;
+
         for (let i = 0; i < userOrder.length; i++) {
             const packId = userOrder[i];
             if (packId === 'emoji') {
                 if (data.emoji) return data.emoji;
             } else {
-                if (data.lucide && IconPackIndex.matchesPackId(data.lucide, packId) && this.isValidIconStr(data.lucide)) {
+                if (data.lucide && baseLucideValid && IconPackIndex.matchesPackId(data.lucide, packId)) {
                     return data.lucide;
                 }
                 if (data.lucides && data.lucides.length > 0) {
@@ -102,16 +120,19 @@ export class StyleGenerator {
                     }
                 }
                 if (data.lucide && this.plugin.iconManager) {
-                    const candidateKey = stripIconPrefix(data.lucide);
-                    const packHit = this.plugin.iconManager.findIconInPacks(candidateKey);
-                    if (packHit && IconPackIndex.matchesPackId(packHit, packId) && this.isValidIconStr(packHit)) {
+                    if (!packHitResolved) {
+                        packHitResolved = true;
+                        const candidateKey = stripIconPrefix(data.lucide);
+                        packHit = this.plugin.iconManager.findIconInPacks(candidateKey);
+                        packHitValid = packHit ? this.isValidIconStr(packHit) : false;
+                    }
+                    if (packHit && packHitValid && IconPackIndex.matchesPackId(packHit, packId)) {
                         return packHit;
                     }
                 }
             }
         }
 
-        if (data.lucide && this.isValidIconStr(data.lucide)) return data.lucide;
         if (data.lucide) return data.lucide;
         if (data.emoji) return data.emoji;
         return "";
@@ -186,6 +207,8 @@ export class StyleGenerator {
                     while (p) {
                         if ((heatmapData.get(p.path) || 0) < mtime) {
                             heatmapData.set(p.path, mtime);
+                        } else {
+                            break;
                         }
                         p = p.parent;
                     }
@@ -226,8 +249,8 @@ export class StyleGenerator {
                 copyFiles.push(child);
             }
         }
-        copyFolders.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
-        copyFiles.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+        copyFolders.sort((a, b) => StyleGenerator.NAME_COLLATOR.compare(a.name, b.name));
+        copyFiles.sort((a, b) => StyleGenerator.NAME_COLLATOR.compare(a.name, b.name));
 
         const currentPalette = context.currentPalette;
         const isDark = context.isDark;
@@ -469,7 +492,7 @@ export class StyleGenerator {
                         const isCustomEmoji = this.plugin.iconManager.isEmojiIcon(iconId);
 
                         if (isCustomEmoji) {
-                            grouper.add(`
+                            grouper.addLazy(`fileIcon_${iconId}_emoji_${effFileIconW}`, fileIconSels, () => `
                                 content: "${iconId} " !important;
                                 display: inline-flex !important;
                                 align-items: center !important;
@@ -479,11 +502,13 @@ export class StyleGenerator {
                                 height: ${effFileIconW} !important;
                                 width: ${effFileIconW} !important;
                                 margin-right: 4px !important;
-                            `, fileIconSels);
+                            `);
                         } else {
-                            const maskUrl = this.plugin.iconManager.getMaskDataUri(iconId);
-                            if (maskUrl) {
-                                grouper.add(`
+                            const effColor = iconColor || color.hex || textNative;
+                            grouper.addLazy(`fileIcon_${iconId}_svg_${effFileIconW}_${effColor}`, fileIconSels, () => {
+                                const maskUrl = this.plugin.iconManager.getMaskDataUri(iconId);
+                                if (!maskUrl) return "";
+                                return `
                                     content: '' !important;
                                     display: inline-flex !important;
                                     align-self: center !important;
@@ -491,7 +516,7 @@ export class StyleGenerator {
                                     width: ${effFileIconW} !important;
                                     height: ${effFileIconW} !important;
                                     margin-right: 4px !important;
-                                    background-color: ${iconColor || color.hex || textNative} !important;
+                                    background-color: ${effColor} !important;
                                     -webkit-mask-image: ${maskUrl} !important;
                                     mask-image: ${maskUrl} !important;
                                     -webkit-mask-repeat: no-repeat !important;
@@ -501,31 +526,34 @@ export class StyleGenerator {
                                     -webkit-mask-size: contain !important;
                                     mask-size: contain !important;
                                     opacity: 0.85 !important;
-                                `, fileIconSels);
-                            }
+                                `;
+                            });
                         }
                     }
                 } else if (autoIcons) {
-                    const fileTextMask = this.plugin.iconManager.getMaskDataUri("lucide-file-text") || this.plugin.iconManager.getMaskDataUri("file-text") || StyleGenerator.CF_FILE_TEXT_ICON_MASK_URL;
-                    grouper.add(`
-                        content: '' !important;
-                        display: inline-flex !important;
-                        align-self: center !important;
-                        flex-shrink: 0 !important;
-                        width: ${effFileIconW} !important;
-                        height: ${effFileIconW} !important;
-                        margin-right: 4px !important;
-                        background-color: ${iconColor || color.hex || textNative} !important;
-                        -webkit-mask-image: ${fileTextMask} !important;
-                        mask-image: ${fileTextMask} !important;
-                        -webkit-mask-repeat: no-repeat !important;
-                        mask-repeat: no-repeat !important;
-                        -webkit-mask-position: center !important;
-                        mask-position: center !important;
-                        -webkit-mask-size: contain !important;
-                        mask-size: contain !important;
-                        opacity: 0.85 !important;
-                    `, fileIconSels);
+                    const effColor = iconColor || color.hex || textNative;
+                    grouper.addLazy(`fileIcon_defaultSvg_${effFileIconW}_${effColor}`, fileIconSels, () => {
+                        const fileTextMask = this.plugin.iconManager.getMaskDataUri("lucide-file-text") || this.plugin.iconManager.getMaskDataUri("file-text") || StyleGenerator.CF_FILE_TEXT_ICON_MASK_URL;
+                        return `
+                            content: '' !important;
+                            display: inline-flex !important;
+                            align-self: center !important;
+                            flex-shrink: 0 !important;
+                            width: ${effFileIconW} !important;
+                            height: ${effFileIconW} !important;
+                            margin-right: 4px !important;
+                            background-color: ${effColor} !important;
+                            -webkit-mask-image: ${fileTextMask} !important;
+                            mask-image: ${fileTextMask} !important;
+                            -webkit-mask-repeat: no-repeat !important;
+                            mask-repeat: no-repeat !important;
+                            -webkit-mask-position: center !important;
+                            mask-position: center !important;
+                            -webkit-mask-size: contain !important;
+                            mask-size: contain !important;
+                            opacity: 0.85 !important;
+                        `;
+                    });
                 }
 
                 const activeFileIcon = (fileStyle?.activeIconId && this.isValidIconStr(fileStyle.activeIconId)) ? fileStyle.activeIconId : null;
@@ -908,7 +936,10 @@ export class StyleGenerator {
                 `body .nav-files-container .tree-item-self[data-path="${safePath}"]:not(.nn-navitem):not(.nn-file)`
             ], `folderRow_${color.hex}_${effFolderIconColor.replace(/\s+/g, '')}_${folderStyles.b}_${adjustedOp}_${folderBr}_${useGlass ? 1 : 0}`);
 
-            grouper.add(`
+            grouper.addLazy(`activeParent_${bgTint}_${isDark ? 1 : 0}`, [
+                `body .nav-files-container .nav-folder.cf-active-parent > .nav-folder-title[data-path="${safePath}"]`,
+                `body .nav-files-container .tree-item.cf-active-parent > .tree-item-self[data-path="${safePath}"]`
+            ], () => `
                 background-color: var(--cf-active-color, ${bgTint}) !important;
                 border-radius: 4px !important;
                 ${isDark ? (`
@@ -916,10 +947,7 @@ export class StyleGenerator {
                 `) : `
                     box-shadow: none !important;
                 `}
-            `, [
-                `body .nav-files-container .nav-folder.cf-active-parent > .nav-folder-title[data-path="${safePath}"]`,
-                `body .nav-files-container .tree-item.cf-active-parent > .tree-item-self[data-path="${safePath}"]`
-            ]);
+            `);
 
 
             /* Notebook Navigator Folder Integration (Native-Bridge Architecture) */
@@ -1169,7 +1197,8 @@ export class StyleGenerator {
 
         const baseThick = this.settings.pathLineThickness ?? 2.0;
 
-        const dividerKey = `${this.settings.showFileDivider}|${this.settings.dividerSpacing}|${Object.keys(this.settings.customFolderColors).length}`;
+        const customColorsCount = this.plugin.customFolderColorsMap?.size ?? Object.keys(this.settings.customFolderColors).length;
+        const dividerKey = `${this.settings.showFileDivider}|${this.settings.dividerSpacing}|${customColorsCount}`;
         if (!this._cachedDividerCss || this._cachedDividerCss.key !== dividerKey) {
             this._cachedDividerCss = { key: dividerKey, css: generateDividerCss(this.settings) };
         }
@@ -1241,7 +1270,7 @@ export class StyleGenerator {
             }
         }
 
-        const stealthKey = `${this.settings.notebookNavigatorSupport}|${Object.keys(this.settings.customFolderColors).length}`;
+        const stealthKey = `${this.settings.notebookNavigatorSupport}|${customColorsCount}`;
         if (!this._cachedStealthCss || this._cachedStealthCss.key !== stealthKey) {
             this._cachedStealthCss = { key: stealthKey, css: generateStealthCss(this.settings) };
         }

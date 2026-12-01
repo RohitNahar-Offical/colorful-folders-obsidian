@@ -865,3 +865,19 @@ When performing a "Hard reset everything" / Factory Reset in **Settings > Advanc
 1. Added `line-height: 1.45 !important;` and `min-height: var(--cf-animated-icon-size, 1.45em) !important;` to `.nav-folder-title-content`, `.nav-file-title-content`, and `.tree-item-inner` in `src/core/BaseCssGenerator.ts`.
 2. Added `align-self: center !important;`, `margin-left: 0 !important;`, and `margin-right: 7px !important;` to `.cf-live-animated-icon, .cf-animated-icon` in `src/core/BaseCssGenerator.ts` (keeping `margin-left: 0 !important; margin-right: 0 !important;` for `.notebook-navigator`).
 **Lesson**: When hiding `::before` inside a flex text container with `overflow: hidden`, always preserve explicit `line-height` and `min-height` on the text container so descenders are never clipped, and calibrate sibling icon margins against the `1.15x` optical viewBox padding.
+
+---
+
+## Incident #60 — Behavior-Preserving Algorithmic & Memory Efficiency Pass (2026-12-01)
+**What was attempted**: Performing a whole-codebase algorithmic and memory-efficiency optimization pass across core styling, caching, icon indexing, and DOM/UI services without altering CSS output, selector specificity, or runtime behavior.
+**What was identified**:
+1. **Cache & Allocation Churn**: `LRUCache` performed `Map.delete` + `Map.set` on every hit and allocated `MapIterator`s on eviction; `CssGrouper` eagerly interpolated CSS template bodies before checking `signatureKey` deduplication.
+2. **Repeated Loop Work**: `StyleGenerator` re-instantiated `localeCompare` options per sort comparison, walked all ancestors in `calculateHeatmapData()` even when `mtime` was already newer, and omitted `signatureKey`s on file icon and `cf-active-parent` rules.
+3. **Unindexed Fuzzy Search & Cache Mismatch**: `IconPackIndex.searchFuzzy()` recomputed `.toLowerCase()`, `extractCoreIconKeyword`, and `split` per candidate and allocated two `Int32Array`s per Levenshtein call; `IconRepository.getIconSvg()` used `${iconId}-enc` instead of `1:${iconId}`, missing `preNormalizeIcon()` entries; `normalizeSvg()` ran 7 `querySelectorAll` passes.
+4. **DOM & Layout Reflows**: `EventTrackerService` ran full-document `querySelectorAll('.cf-active-parent, .cf-is-active')` on every note switch; `VirtualizedIconGrid` called `getComputedStyle()` on every scroll frame.
+**Resolution**:
+1. Converted `LRUCache` to an intrusive `Int32Array` doubly-linked list and added `CssGrouper.addLazy()`.
+2. Hoisted `Intl.Collator`, added heatmap early `break`, added lazy `resolveAutoIconCandidate()` lookup, and added short `signatureKey`s in `StyleGenerator`.
+3. Added `FuzzyEntry` precomputation, `_fuzzyCache`, reusable `Int32Array` Levenshtein buffers with row-minimum early abort in `IconPackIndex`, unified `1:`/`0:` cache keys, and merged `normalizeSvg()` into a single backwards `getElementsByTagName('*')` pass.
+4. Replaced full-DOM active cleanup with `WeakMap<Document, Set<HTMLElement>>` in `EventTrackerService`, hoisted `isDividerOrAnimatedNode` in `DOMObserverService`, and cached `ResizeObserver` dimensions + cell `<svg>` lists in `VirtualizedIconGrid`.
+**Lesson**: Separating algorithmic complexity and GC allocation reductions from behavioral changes allows aggressive optimization while keeping benchmark metrics (`P@1: 78.9%`, `P@3: 100.0%`, `MRR: 0.886`) and visual output 100% invariant.

@@ -10,9 +10,14 @@ function compactPathSelectors(selectors: string[]): string[] {
     const groups = new Map<string, { prefix: string; suffix: string; attributes: string[] }>();
     const passthrough: string[] = [];
 
-    for (const selector of selectors) {
-        const match = selector.match(DATA_PATH_ATTRIBUTE);
-        if (!match || match.index === undefined) {
+    for (let i = 0; i < selectors.length; i++) {
+        const selector = selectors[i];
+        if (selector.indexOf('[data-path="') === -1) {
+            passthrough.push(selector);
+            continue;
+        }
+        const match = DATA_PATH_ATTRIBUTE.exec(selector);
+        if (!match) {
             passthrough.push(selector);
             continue;
         }
@@ -28,20 +33,44 @@ function compactPathSelectors(selectors: string[]): string[] {
         group.attributes.push(match[0]);
     }
 
-    const compacted: string[] = [];
     for (const group of groups.values()) {
         if (group.attributes.length === 1) {
-            compacted.push(`${group.prefix}${group.attributes[0]}${group.suffix}`);
+            passthrough.push(`${group.prefix}${group.attributes[0]}${group.suffix}`);
         } else {
-            compacted.push(`${group.prefix}:is(${group.attributes.join(', ')})${group.suffix}`);
+            passthrough.push(`${group.prefix}:is(${group.attributes.join(', ')})${group.suffix}`);
         }
     }
-    return [...passthrough, ...compacted];
+    return passthrough;
 }
 
 export class CssGrouper {
     private groups = new Map<string, { body: string, selectors: Set<string> }>();
     private rawBlocks: string[] = [];
+
+    /**
+     * Returns true if a group with the given signatureKey already exists.
+     */
+    has(signatureKey: string): boolean {
+        return this.groups.has(signatureKey);
+    }
+
+    /**
+     * Add selectors to a specific CSS body block, constructing the CSS body lazily
+     * only on the first occurrence of `signatureKey`.
+     */
+    addLazy(signatureKey: string, selectors: string[], buildBody: () => string) {
+        if (!signatureKey) return;
+        let existing = this.groups.get(signatureKey);
+        if (!existing) {
+            const body = buildBody();
+            if (!body) return;
+            existing = { body, selectors: new Set<string>() };
+            this.groups.set(signatureKey, existing);
+        }
+        for (let i = 0; i < selectors.length; i++) {
+            existing.selectors.add(selectors[i]);
+        }
+    }
 
     /**
      * Add selectors to a specific CSS body block, grouped by a fast signature key.
@@ -52,7 +81,7 @@ export class CssGrouper {
     add(cssBody: string, selectors: string[], signatureKey?: string) {
         const key = signatureKey ?? cssBody;
         if (!key) return;
-        
+
         let existing = this.groups.get(key);
         if (!existing) {
             existing = { body: cssBody, selectors: new Set<string>() };
@@ -77,14 +106,22 @@ export class CssGrouper {
         const chunks: string[] = [...this.rawBlocks];
         const chunkSize = 500;
         for (const group of this.groups.values()) {
-            const selectorArray = Array.from(group.selectors);
-            if (selectorArray.length === 0) continue;
+            const total = group.selectors.size;
+            if (total === 0) continue;
             // Chunk selectors into groups of 500 to avoid any browser selector limit edge cases
-            if (selectorArray.length <= chunkSize) {
+            if (total <= chunkSize) {
+                const selectorArray = Array.from(group.selectors);
                 chunks.push(`${compactPathSelectors(selectorArray).join(',\n')} {\n${group.body}\n}`);
             } else {
-                for (let i = 0; i < selectorArray.length; i += chunkSize) {
-                    const chunk = selectorArray.slice(i, i + chunkSize);
+                let chunk: string[] = [];
+                for (const sel of group.selectors) {
+                    chunk.push(sel);
+                    if (chunk.length === chunkSize) {
+                        chunks.push(`${compactPathSelectors(chunk).join(',\n')} {\n${group.body}\n}`);
+                        chunk = [];
+                    }
+                }
+                if (chunk.length > 0) {
                     chunks.push(`${compactPathSelectors(chunk).join(',\n')} {\n${group.body}\n}`);
                 }
             }

@@ -448,6 +448,9 @@ export class IconRepository {
         if (/[a-zA-Z]/.test(iconId)) {
             return false;
         }
+        if (!/\p{Extended_Pictographic}|\p{Emoji_Presentation}/u.test(iconId)) {
+            return false;
+        }
         if (this.plugin.localFileSystemIcons) {
             const lId = iconId.toLowerCase();
             const cleanId = lId.replace(/^lucide-/, '');
@@ -522,7 +525,7 @@ export class IconRepository {
 
     getIconSvg(iconId: string, shouldEncode = true): string {
         if (!iconId) return "";
-        const cacheKey = `${iconId}-${shouldEncode ? 'enc' : 'raw'}`;
+        const cacheKey = `${shouldEncode ? '1:' : '0:'}${iconId}`;
         if (this.plugin.iconCache) {
             const cached = this.plugin.iconCache.get(cacheKey);
             if (cached) return cached;
@@ -621,33 +624,43 @@ export class IconRepository {
                     let doc = parser.parseFromString(rawSvg, 'image/svg+xml');
                     if (doc.getElementsByTagName("parsererror").length > 0) doc = parser.parseFromString(rawSvg, 'text/html');
 
-                    // Remove dangerous tags
-                    const dangerousTags = ['script', 'iframe', 'object', 'embed', 'foreignobject'];
-                    for (const tag of dangerousTags) {
-                        doc.querySelectorAll(tag).forEach(el => el.remove());
+                    // Single backwards pass to remove dangerous tags, unsafe hrefs, and on* event handlers
+                    const allEls = doc.getElementsByTagName('*');
+                    for (let i = allEls.length - 1; i >= 0; i--) {
+                        const el = allEls[i];
+                        const tag = el.tagName.toLowerCase();
+                        if (
+                            tag === 'script' ||
+                            tag === 'iframe' ||
+                            tag === 'object' ||
+                            tag === 'embed' ||
+                            tag === 'foreignobject'
+                        ) {
+                            el.remove();
+                            continue;
+                        }
+                        if (tag === 'a' || tag === 'use' || tag === 'image') {
+                            const href = (el.getAttribute('href') || el.getAttribute('xlink:href') || '').trim().toLowerCase();
+                            if (
+                                href.startsWith('javascript:') ||
+                                href.startsWith('vbscript:') ||
+                                href.startsWith('http:') ||
+                                href.startsWith('https:') ||
+                                href.startsWith('//') ||
+                                (tag === 'use' && href.startsWith('data:'))
+                            ) {
+                                el.remove();
+                                continue;
+                            }
+                        }
+                        const attrs = el.attributes;
+                        for (let j = attrs.length - 1; j >= 0; j--) {
+                            const attrName = attrs[j].name;
+                            if (attrName.length >= 2 && (attrName.charCodeAt(0) === 111 || attrName.charCodeAt(0) === 79) && (attrName.charCodeAt(1) === 110 || attrName.charCodeAt(1) === 78)) {
+                                el.removeAttribute(attrName);
+                            }
+                        }
                     }
-                    // Also check for case variations in SVG XML namespace like foreignObject
-                    doc.querySelectorAll('*').forEach(el => {
-                        if (dangerousTags.includes(el.tagName.toLowerCase())) {
-                            el.remove();
-                        }
-                    });
-
-                    // Remove elements with javascript: links in href or xlink:href
-                    doc.querySelectorAll('a, use, image').forEach(el => {
-                        const href = (el.getAttribute('href') || el.getAttribute('xlink:href') || '').trim().toLowerCase();
-                        if (href.startsWith('javascript:') || href.startsWith('vbscript:') || href.startsWith('http:') || href.startsWith('https:') || href.startsWith('//') || (el.tagName.toLowerCase() === 'use' && href.startsWith('data:'))) {
-                            el.remove();
-                        }
-                    });
-
-                    // Strip all on* event handler attributes from every element (case-insensitive)
-                    doc.querySelectorAll('*').forEach(el => {
-                        const attrs = Array.from(el.attributes);
-                        for (const attr of attrs) {
-                            if (attr.name.toLowerCase().startsWith('on')) el.removeAttribute(attr.name);
-                        }
-                    });
 
                     const svg = doc.querySelector('svg');
                     if (!svg) { result = svgStr; }

@@ -4,18 +4,45 @@ import { ColorResolver, getCurrentPalette, isDarkMode } from './ColorResolver';
 import { anyToHex, hexToRgbObj, parseCustomPalette, normalizeVaultPath } from '../common/utils';
 
 
+const NAME_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
+function parsePathSegmentsInfo(path: string): { depth: number; firstSegment: string } {
+    let count = 0;
+    let firstStart = -1;
+    let firstEnd = -1;
+    let inSeg = false;
+    for (let i = 0; i < path.length; i++) {
+        if (path.charCodeAt(i) === 47 /* '/' */) {
+            if (inSeg) {
+                if (firstEnd === -1) firstEnd = i;
+                inSeg = false;
+            }
+        } else if (!inSeg) {
+            inSeg = true;
+            if (firstStart === -1) firstStart = i;
+            count++;
+        }
+    }
+    if (inSeg && firstEnd === -1) firstEnd = path.length;
+    const firstSegment = firstStart !== -1 ? path.slice(firstStart, firstEnd) : "";
+    return { depth: count - 1, firstSegment };
+}
+
 export class StyleResolver {
     public static getStyle(plugin: IColorfulFoldersPlugin, path: string): FolderStyle | null {
         if (!path) return null;
         if (plugin?.customFolderColorsMap) {
+            if (plugin.customFolderColorsMap.size === 0) return null;
             const mapStyle = plugin.customFolderColorsMap.get(path);
             if (mapStyle !== undefined) {
                 return typeof mapStyle === "string" ? { hex: mapStyle } : mapStyle;
             }
             const normPath = normalizeVaultPath(path);
-            const normStyle = plugin.customFolderColorsMap.get(normPath);
-            if (normStyle !== undefined) {
-                return typeof normStyle === "string" ? { hex: normStyle } : normStyle;
+            if (normPath !== path) {
+                const normStyle = plugin.customFolderColorsMap.get(normPath);
+                if (normStyle !== undefined) {
+                    return typeof normStyle === "string" ? { hex: normStyle } : normStyle;
+                }
             }
             return null;
         }
@@ -64,8 +91,7 @@ export class StyleResolver {
                 parent = parent.parent;
             }
 
-            const segments = path.split("/").filter((s) => s.length > 0);
-            const depth = segments.length - 1;
+            const { depth, firstSegment } = parsePathSegmentsInfo(path);
 
             if (!plugin.parsedExclusionList) {
                 plugin.parsedExclusionList = new Set(
@@ -84,7 +110,8 @@ export class StyleResolver {
                 const getFolderIndex = (folder: obsidian.TFolder): number => {
                     if (!folder.parent) return 0;
                     if (!plugin.folderSortCache) plugin.folderSortCache = new Map();
-                    if (plugin.folderSortCache.has(folder.path)) return plugin.folderSortCache.get(folder.path) || 0;
+                    const cachedIdx = plugin.folderSortCache.get(folder.path);
+                    if (cachedIdx !== undefined) return cachedIdx;
                     
                     const siblings: obsidian.TFolder[] = [];
                     const children = folder.parent.children;
@@ -94,9 +121,11 @@ export class StyleResolver {
                             siblings.push(c);
                         }
                     }
-                    siblings.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+                    siblings.sort((a, b) => NAME_COLLATOR.compare(a.name, b.name));
                     
-                    siblings.forEach((s, idx) => plugin.folderSortCache.set(s.path, idx));
+                    for (let idx = 0; idx < siblings.length; idx++) {
+                        plugin.folderSortCache.set(siblings[idx].path, idx);
+                    }
                     return plugin.folderSortCache.get(folder.path) || 0;
                 };
                 
@@ -106,11 +135,12 @@ export class StyleResolver {
             let rootIndex = 0;
             if (depth > 0) {
                 const rootFolder = plugin.app.vault.getRoot();
-                const rootSegment = segments[0];
+                const rootSegment = firstSegment;
                 
                 if (!plugin.rootSortCache) plugin.rootSortCache = new Map();
-                if (plugin.rootSortCache.has(rootSegment)) {
-                    rootIndex = plugin.rootSortCache.get(rootSegment) || 0;
+                const cachedRoot = plugin.rootSortCache.get(rootSegment);
+                if (cachedRoot !== undefined) {
+                    rootIndex = cachedRoot;
                 } else {
                     const rootSiblings: obsidian.TFolder[] = [];
                     const rootChildren = rootFolder.children;
@@ -120,12 +150,13 @@ export class StyleResolver {
                             rootSiblings.push(c);
                         }
                     }
-                    rootSiblings.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+                    rootSiblings.sort((a, b) => NAME_COLLATOR.compare(a.name, b.name));
                         
-                    rootSiblings.forEach((s, idx) => {
+                    for (let idx = 0; idx < rootSiblings.length; idx++) {
+                        const s = rootSiblings[idx];
                         plugin.rootSortCache.set(s.name, idx);
                         plugin.rootSortCache.set(s.path, idx);
-                    });
+                    }
                     rootIndex = plugin.rootSortCache.get(rootSegment) ?? plugin.rootSortCache.get(rootFolder.path + '/' + rootSegment) ?? 0;
                 }
             }
@@ -141,14 +172,22 @@ export class StyleResolver {
             let passedColor: { rgb: string; hex: string } | null = null;
             if (inheritedStyle?.hex) {
                 const cp = parseCustomPalette(inheritedStyle.hex);
-                const rgb = hexToRgbObj(inheritedStyle.hex);
-                passedColor = cp ? cp[0] : (rgb ? { rgb: `${rgb.r}, ${rgb.g}, ${rgb.b}`, hex: inheritedStyle.hex } : null);
+                if (cp) {
+                    passedColor = cp[0];
+                } else {
+                    const rgb = hexToRgbObj(inheritedStyle.hex);
+                    passedColor = rgb ? { rgb: `${rgb.r}, ${rgb.g}, ${rgb.b}`, hex: inheritedStyle.hex } : null;
+                }
             } else if (isFile && parentFolderForFile && !parentFolderForFile.isRoot()) {
                 const parentStyle = getStyle(parentFolderForFile.path);
                 if (parentStyle?.hex) {
                     const cp = parseCustomPalette(parentStyle.hex);
-                    const rgb = hexToRgbObj(parentStyle.hex);
-                    passedColor = cp ? cp[0] : (rgb ? { rgb: `${rgb.r}, ${rgb.g}, ${rgb.b}`, hex: parentStyle.hex } : null);
+                    if (cp) {
+                        passedColor = cp[0];
+                    } else {
+                        const rgb = hexToRgbObj(parentStyle.hex);
+                        passedColor = rgb ? { rgb: `${rgb.r}, ${rgb.g}, ${rgb.b}`, hex: parentStyle.hex } : null;
+                    }
                 }
             }
 
@@ -206,19 +245,21 @@ export class StyleResolver {
                 inheritedStyle?.iconColor ??
                 color.hex;
 
-            const autoIcon = plugin.iconManager.getAutoIconData(target.name, target.path, isFile);
             const isAiIcon = !!(customStyle?.iconSource === 'embedding' || (typeof customStyle?.iconSource === 'string' && customStyle.iconSource.startsWith('ai')));
             let iconId = "";
             if (customStyle?.iconId && (!isAiIcon || plugin.settings.autoIcons)) {
                 iconId = customStyle.iconId;
-            } else if (plugin.settings.autoIcons && autoIcon) {
-                const lucideId = autoIcon.lucide;
-                const isCustom = lucideId.includes('-') && !lucideId.startsWith('lucide-');
-                const hasCustom = !!plugin.getCustomIcon(lucideId);
-                if (isCustom && !hasCustom) {
-                    iconId = autoIcon.emoji;
-                } else {
-                    iconId = plugin.settings.wideAutoIcons ? autoIcon.lucide : autoIcon.emoji;
+            } else if (plugin.settings.autoIcons) {
+                const autoIcon = plugin.iconManager.getAutoIconData(target.name, target.path, isFile);
+                if (autoIcon) {
+                    const lucideId = autoIcon.lucide;
+                    const isCustom = lucideId.includes('-') && !lucideId.startsWith('lucide-');
+                    const hasCustom = !!plugin.getCustomIcon(lucideId);
+                    if (isCustom && !hasCustom) {
+                        iconId = autoIcon.emoji;
+                    } else {
+                        iconId = plugin.settings.wideAutoIcons ? autoIcon.lucide : autoIcon.emoji;
+                    }
                 }
             }
 

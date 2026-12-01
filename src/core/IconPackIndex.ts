@@ -1,12 +1,28 @@
 import { PACK_PRIORITY, DEFAULT_ICON_PACK_ORDER } from '../common/constants';
 import { extractCoreIconKeyword } from '../common/utils';
+import { LRUCache } from '../common/LRUCache';
+
+const PACK_PRIORITY_ENTRIES = Object.entries(PACK_PRIORITY);
+const FUZZY_WORD_SPLIT_RE = /[-_: ]+/;
+
+interface FuzzyEntry {
+    key: string;
+    lower: string;
+    core: string;
+    noPrefix: string;
+    words: Set<string>;
+}
 
 export class IconPackIndex {
     public static readonly ALPHA_REGEX = /[a-zA-Z]/;
     private exactMap = new Map<string, string>();
-     private coreMap = new Map<string, string>();
+    private coreMap = new Map<string, string>();
     private suffixMap = new Map<string, string>();
     private allKeys: string[] = [];
+    private fuzzyEntries: FuzzyEntry[] = [];
+    private _fuzzyCache = new LRUCache<string, string | null>(512);
+    private _levPrev = new Int32Array(128);
+    private _levCurr = new Int32Array(128);
     private isBuilt = false;
     private _localRef: Record<string, string | null> | undefined = undefined;
     private _customRef: Record<string, string> | undefined = undefined;
@@ -83,7 +99,8 @@ export class IconPackIndex {
                 return (userOrder.length - i) * 100;
             }
         }
-        for (const [pack, prio] of Object.entries(PACK_PRIORITY)) {
+        for (let i = 0; i < PACK_PRIORITY_ENTRIES.length; i++) {
+            const [pack, prio] = PACK_PRIORITY_ENTRIES[i];
             if (lower.startsWith(pack) || lower.includes(`-${pack}-`) || lower.includes(`/${pack}/`)) {
                 return prio;
             }
@@ -132,39 +149,48 @@ export class IconPackIndex {
         this.coreMap.clear();
         this.suffixMap.clear();
         this.allKeys = [];
+        this.fuzzyEntries = [];
+        this._fuzzyCache.clear();
+
+        const exactPrio = new Map<string, number>();
+        const corePrio = new Map<string, number>();
+        const suffixPrio = new Map<string, number>();
 
         const addIconKey = (key: string, value: string) => {
             const lKey = key.toLowerCase();
             this.allKeys.push(value);
+            const valLower = value.toLowerCase();
+            const { noPrefix, core } = extractCoreIconKeyword(lKey);
+            const valExtracted = valLower === lKey ? { noPrefix, core } : extractCoreIconKeyword(valLower);
+
+            this.fuzzyEntries.push({
+                key: value,
+                lower: valLower,
+                core: valExtracted.core,
+                noPrefix: valExtracted.noPrefix,
+                words: new Set(valLower.split(FUZZY_WORD_SPLIT_RE)),
+            });
+
+            const newPrio = this.getPackPriority(value);
+
             if (!this.exactMap.has(lKey)) {
                 this.exactMap.set(lKey, value);
+                exactPrio.set(lKey, newPrio);
             }
 
-            const { noPrefix, core } = extractCoreIconKeyword(lKey);
-
             if (noPrefix) {
-                const existing = this.exactMap.get(noPrefix);
-                if (!existing) {
+                const existingPrio = exactPrio.get(noPrefix);
+                if (existingPrio === undefined || newPrio > existingPrio) {
                     this.exactMap.set(noPrefix, value);
-                } else {
-                    const existingPrio = this.getPackPriority(existing);
-                    const newPrio = this.getPackPriority(value);
-                    if (newPrio > existingPrio) {
-                        this.exactMap.set(noPrefix, value);
-                    }
+                    exactPrio.set(noPrefix, newPrio);
                 }
             }
 
             if (core) {
-                const existing = this.coreMap.get(core);
-                if (!existing) {
+                const existingPrio = corePrio.get(core);
+                if (existingPrio === undefined || newPrio > existingPrio) {
                     this.coreMap.set(core, value);
-                } else {
-                    const existingPrio = this.getPackPriority(existing);
-                    const newPrio = this.getPackPriority(value);
-                    if (newPrio > existingPrio) {
-                        this.coreMap.set(core, value);
-                    }
+                    corePrio.set(core, newPrio);
                 }
             }
 
@@ -173,15 +199,10 @@ export class IconPackIndex {
             const splitIdx = Math.max(lastDash, lastSlash);
             if (splitIdx > 0 && splitIdx < lKey.length - 1) {
                 const suffix = lKey.substring(splitIdx + 1);
-                const existing = this.suffixMap.get(suffix);
-                if (!existing) {
+                const existingPrio = suffixPrio.get(suffix);
+                if (existingPrio === undefined || newPrio > existingPrio) {
                     this.suffixMap.set(suffix, value);
-                } else {
-                    const existingPrio = this.getPackPriority(existing);
-                    const newPrio = this.getPackPriority(value);
-                    if (newPrio > existingPrio) {
-                        this.suffixMap.set(suffix, value);
-                    }
+                    suffixPrio.set(suffix, newPrio);
                 }
             }
         };
@@ -251,77 +272,103 @@ export class IconPackIndex {
 
         const threshold = options?.threshold ?? 0.8;
         const normKey = searchKey.toLowerCase().trim();
+        const cacheKey = `${normKey}:${threshold}`;
+        const cached = this._fuzzyCache.get(cacheKey);
+        if (cached !== undefined) return cached;
+
         const maxLenDiffRatio = 1 - threshold;
+        const lenA = normKey.length;
+        const { core: coreA, noPrefix: npA } = extractCoreIconKeyword(normKey);
 
         let bestMatch: string | null = null;
         let bestScore = 0;
 
-        for (const candidateKey of this.allKeys) {
-            const candidateLower = candidateKey.toLowerCase();
-            const lenA = normKey.length;
+        const entries = this.fuzzyEntries;
+        for (let i = 0; i < entries.length; i++) {
+            const entry = entries[i];
+            const candidateLower = entry.lower;
             const lenB = candidateLower.length;
-            const maxLen = Math.max(lenA, lenB);
+            const maxLen = lenA > lenB ? lenA : lenB;
 
             // Length-difference pruning
             if (Math.abs(lenA - lenB) / maxLen > maxLenDiffRatio) {
                 continue;
             }
 
-            const score = this.calculateSimilarity(normKey, candidateLower);
+            const minThreshold = bestScore > threshold ? bestScore : threshold;
+            const maxAllowedDist = Math.floor(maxLen * (1 - minThreshold));
+
+            const score = this.calculateSimilarityFast(normKey, coreA, npA, entry, maxLen, maxAllowedDist);
             if (score >= threshold && score > bestScore) {
                 bestScore = score;
-                bestMatch = candidateKey;
+                bestMatch = entry.key;
                 if (bestScore >= 0.95) break; // Early termination on near-exact match
             }
         }
 
+        this._fuzzyCache.set(cacheKey, bestMatch);
         return bestMatch;
     }
 
-    private calculateSimilarity(a: string, b: string): number {
+    private calculateSimilarityFast(
+        a: string,
+        coreA: string,
+        npA: string,
+        entry: FuzzyEntry,
+        maxLen: number,
+        maxAllowedDist: number
+    ): number {
+        const b = entry.lower;
         if (a === b) return 1.0;
         if (!a || !b) return 0;
-        const { core: coreA, noPrefix: npA } = extractCoreIconKeyword(a);
-        const { core: coreB, noPrefix: npB } = extractCoreIconKeyword(b);
 
-        if (coreA && coreB && coreA === coreB) return 0.95;
-        if (npA && npB && npA === npB) return 0.95;
+        if (coreA && entry.core && coreA === entry.core) return 0.95;
+        if (npA && entry.noPrefix && npA === entry.noPrefix) return 0.95;
 
-        // Word boundary / prefix alignment check (prevents false substring matches like "cat" in "communication-category")
-        const wordsB = b.split(/[-_: ]+/);
-        if (b.startsWith(a) || a.startsWith(b) || wordsB.includes(a)) {
-            const minLen = Math.min(a.length, b.length);
+        // Word boundary / prefix alignment check
+        if (b.startsWith(a) || a.startsWith(b) || entry.words.has(a)) {
+            const minLen = a.length < b.length ? a.length : b.length;
             if (minLen >= 4) return 0.85;
         }
 
-        const dist = this.levenshteinDistance(a, b);
-        const maxLen = Math.max(a.length, b.length);
+        const dist = this.levenshteinDistance(a, b, maxAllowedDist);
+        if (dist > maxAllowedDist) return 0;
         return maxLen === 0 ? 1 : 1 - dist / maxLen;
     }
 
-    private levenshteinDistance(a: string, b: string): number {
+    private levenshteinDistance(a: string, b: string, maxDist = Infinity): number {
         if (a === b) return 0;
         const lenA = a.length;
         const lenB = b.length;
         if (lenA === 0) return lenB;
         if (lenB === 0) return lenA;
+        if (Math.abs(lenA - lenB) > maxDist) return maxDist + 1;
 
-        let prev = new Int32Array(lenB + 1);
-        let curr = new Int32Array(lenB + 1);
+        if (this._levPrev.length <= lenB) {
+            const newSize = Math.max(lenB + 1, this._levPrev.length * 2);
+            this._levPrev = new Int32Array(newSize);
+            this._levCurr = new Int32Array(newSize);
+        }
+
+        let prev = this._levPrev;
+        let curr = this._levCurr;
 
         for (let j = 0; j <= lenB; j++) prev[j] = j;
 
         for (let i = 1; i <= lenA; i++) {
             curr[0] = i;
+            let rowMin = i;
             const charA = a.charCodeAt(i - 1);
             for (let j = 1; j <= lenB; j++) {
                 const cost = charA === b.charCodeAt(j - 1) ? 0 : 1;
-                curr[j] = Math.min(
-                    curr[j - 1] + 1,
-                    prev[j] + 1,
-                    prev[j - 1] + cost
-                );
+                const del = prev[j] + 1;
+                const ins = curr[j - 1] + 1;
+                const sub = prev[j - 1] + cost;
+                const v = del < ins ? (del < sub ? del : sub) : (ins < sub ? ins : sub);
+                curr[j] = v;
+                if (v < rowMin) rowMin = v;
             }
+            if (rowMin > maxDist) return maxDist + 1;
             const temp = prev;
             prev = curr;
             curr = temp;

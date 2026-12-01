@@ -99,7 +99,11 @@ export class VirtualizedIconGrid<T> {
         this.container.addEventListener('scroll', this.handleScroll, { passive: true });
 
         if (typeof ResizeObserver !== 'undefined') {
-            this.resizeObserver = new ResizeObserver(() => this.scheduleRender());
+            this.resizeObserver = new ResizeObserver(() => {
+                this.cachedContentWidth = null;
+                this.cachedClientHeight = null;
+                this.scheduleRender();
+            });
             this.resizeObserver.observe(this.container);
         }
 
@@ -173,21 +177,29 @@ export class VirtualizedIconGrid<T> {
         });
     }
 
+    private cachedContentWidth: number | null = null;
+    private cachedClientHeight: number | null = null;
+    private cellSvgs = new WeakMap<HTMLElement, NodeListOf<AnimatedSvg>>();
+
     private getContentWidth(): number {
+        if (this.cachedContentWidth !== null) return this.cachedContentWidth;
         const view = this.getWindow();
         const style = view.getComputedStyle(this.container);
         const horizontalPadding = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
-        return Math.max(0, this.container.clientWidth - horizontalPadding);
+        this.cachedContentWidth = Math.max(0, this.container.clientWidth - horizontalPadding);
+        this.cachedClientHeight = this.container.clientHeight;
+        return this.cachedContentWidth;
     }
 
     private render(): void {
         if (this.destroyed) return;
 
         const contentWidth = this.getContentWidth();
+        const clientHeight = this.cachedClientHeight ?? this.container.clientHeight;
         const windowGeometry = calculateVirtualGridWindow(
             this.items.length,
             this.container.scrollTop,
-            this.container.clientHeight,
+            clientHeight,
             contentWidth,
             this.itemSize,
             this.gap,
@@ -256,15 +268,20 @@ export class VirtualizedIconGrid<T> {
 
     private setCellAnimationState(cell: HTMLElement, isVisible: boolean): void {
         cell.classList.toggle('cf-icon-grid-offscreen', !isVisible);
-        const svgElements = cell.querySelectorAll<AnimatedSvg>('svg');
-        svgElements.forEach((svg) => {
+        let svgElements = this.cellSvgs.get(cell);
+        if (!svgElements) {
+            svgElements = cell.querySelectorAll<AnimatedSvg>('svg');
+            this.cellSvgs.set(cell, svgElements);
+        }
+        for (let i = 0; i < svgElements.length; i++) {
+            const svg = svgElements[i];
             try {
                 if (isVisible) svg.unpauseAnimations?.();
                 else svg.pauseAnimations?.();
             } catch {
                 // Some SVG implementations do not expose SMIL playback controls.
             }
-        });
+        }
     }
 
     private removeCell(index: number, cell: HTMLElement): void {

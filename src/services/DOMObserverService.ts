@@ -1,5 +1,17 @@
 import { IColorfulFoldersPlugin } from '../common/types';
 
+function isDividerOrAnimatedNode(node: Node): boolean {
+    if (node.nodeType === 1) {
+        const el = node as HTMLElement;
+        if (el.classList?.contains('cf-interactive-divider') || el.classList?.contains('cf-live-animated-icon')) return true;
+        if (el.classList?.contains('tree-item') || el.classList?.contains('nav-file') || el.classList?.contains('nav-folder')) {
+            return false;
+        }
+        return !!el.querySelector?.('.cf-interactive-divider, .cf-live-animated-icon');
+    }
+    return false;
+}
+
 export class DOMObserverService {
     plugin: IColorfulFoldersPlugin;
     public dividerObserver: MutationObserver | null = null;
@@ -82,39 +94,34 @@ export class DOMObserverService {
 
             let hasRelevantChange = false;
             const trackAnimatedScopes = this.hasAnyAnimatedIcons();
-            for (const m of mutations) {
+            for (let mi = 0; mi < mutations.length; mi++) {
+                const m = mutations[mi];
                 if (m.type !== 'childList') continue;
 
                 const targetEl = m.target as HTMLElement;
-                if (targetEl && (targetEl.classList?.contains('cf-interactive-divider') || !!targetEl.closest?.('.cf-interactive-divider') || targetEl.classList?.contains('cf-live-animated-icon'))) {
+                if (hasRelevantChange && (!trackAnimatedScopes || !targetEl || targetEl.nodeType !== 1 || this.pendingAnimatedScopes.has(targetEl))) {
+                    if (!trackAnimatedScopes) break;
                     continue;
                 }
 
-                const isDividerNode = (node: Node): boolean => {
-                    if (node.nodeType === 1) {
-                        const el = node as HTMLElement;
-                        if (el.classList?.contains('cf-interactive-divider') || el.classList?.contains('cf-live-animated-icon')) return true;
-                        if (el.classList?.contains('tree-item') || el.classList?.contains('nav-file') || el.classList?.contains('nav-folder')) {
-                            return false;
-                        }
-                        return !!el.querySelector?.('.cf-interactive-divider, .cf-live-animated-icon');
-                    }
-                    return false;
-                };
+                if (targetEl && (targetEl.classList?.contains('cf-interactive-divider') || targetEl.classList?.contains('cf-live-animated-icon') || !!targetEl.closest?.('.cf-interactive-divider'))) {
+                    continue;
+                }
+
+                const addedLen = m.addedNodes.length;
+                const removedLen = m.removedNodes.length;
+                if (addedLen === 0 && removedLen === 0) continue;
 
                 let allNodesAreDividers = true;
-                const totalNodes = m.addedNodes.length + m.removedNodes.length;
-                if (totalNodes === 0) continue;
-
-                for (let i = 0; i < m.addedNodes.length; i++) {
-                    if (!isDividerNode(m.addedNodes[i])) {
+                for (let i = 0; i < addedLen; i++) {
+                    if (!isDividerOrAnimatedNode(m.addedNodes[i])) {
                         allNodesAreDividers = false;
                         break;
                     }
                 }
                 if (allNodesAreDividers) {
-                    for (let i = 0; i < m.removedNodes.length; i++) {
-                        if (!isDividerNode(m.removedNodes[i])) {
+                    for (let i = 0; i < removedLen; i++) {
+                        if (!isDividerOrAnimatedNode(m.removedNodes[i])) {
                             allNodesAreDividers = false;
                             break;
                         }
@@ -123,16 +130,15 @@ export class DOMObserverService {
 
                 if (allNodesAreDividers) continue;
 
-                if (m.addedNodes.length > 0 || m.removedNodes.length > 0) {
-                    hasRelevantChange = true;
-                    if (trackAnimatedScopes && targetEl?.nodeType === 1) this.pendingAnimatedScopes.add(targetEl);
+                hasRelevantChange = true;
+                if (trackAnimatedScopes && targetEl?.nodeType === 1) {
+                    this.pendingAnimatedScopes.add(targetEl);
+                } else if (!trackAnimatedScopes) {
+                    break;
                 }
             }
 
-            if (hasRelevantChange) {
-                if (this.pendingSyncFrame !== null) {
-                    window.cancelAnimationFrame(this.pendingSyncFrame);
-                }
+            if (hasRelevantChange && this.pendingSyncFrame === null) {
                 this.pendingSyncFrame = window.requestAnimationFrame(() => {
                     this.pendingSyncFrame = null;
                     if (this.plugin.isSyncingDividers || this.isScrolling || this.plugin.isDragging) return;

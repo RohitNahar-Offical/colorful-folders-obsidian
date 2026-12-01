@@ -6,6 +6,7 @@ import { TagColorSync } from "../integrations/TagColorSync";
 export class EventTrackerService {
     private plugin: ColorfulFoldersPlugin;
     private eventRefs: obsidian.EventRef[] = [];
+    private activeMarkedEls = new WeakMap<Document, Set<HTMLElement>>();
     private domEvents: {
         element: HTMLElement | Document | Window;
         event: string;
@@ -59,7 +60,7 @@ export class EventTrackerService {
         this.registerEvent(
             this.plugin.app.vault.on("modify", (file) => {
                 if (!file) return;
-                const normPath = file.path.replace(/\\/g, '/');
+                const normPath = file.path.includes('\\') ? file.path.replace(/\\/g, '/') : file.path;
                 if (normPath.endsWith("colorful-folders/data.json")) {
                     if (this.plugin.isSelfSavingSettings) return;
                     void (async () => {
@@ -131,11 +132,11 @@ export class EventTrackerService {
                 this.plugin.iconManager?.invalidateAutoIconCache(path);
 
                 const prefix = path + "/";
-                for (const k of Array.from(this.plugin.customFolderColorsMap.keys())) {
+                for (const k of this.plugin.customFolderColorsMap.keys()) {
                     if (k.startsWith(prefix)) this.plugin.customFolderColorsMap.delete(k);
                 }
                 if (this.plugin.heatmapCache) {
-                    for (const k of Array.from(this.plugin.heatmapCache.keys())) {
+                    for (const k of this.plugin.heatmapCache.keys()) {
                         if (k.startsWith(prefix)) this.plugin.heatmapCache.delete(k);
                     }
                 }
@@ -243,60 +244,70 @@ export class EventTrackerService {
 
     private _doUpdateActiveFolderClasses() {
         const docs = this.plugin.getOpenDocuments();
-        docs.forEach(doc => {
-            // Remove from previously active elements
-            const oldParents = doc.querySelectorAll('.cf-active-parent, .cf-is-active');
-            for (let i = 0; i < oldParents.length; i++) {
-                oldParents[i].classList.remove('cf-active-parent', 'cf-is-active');
+        for (let di = 0; di < docs.length; di++) {
+            const doc = docs[di];
+            // Remove from previously active elements in O(A) instead of scanning entire DOM
+            let marked = this.activeMarkedEls.get(doc);
+            if (marked) {
+                for (const oldEl of marked) {
+                    oldEl.classList.remove('cf-active-parent', 'cf-is-active');
+                }
+                marked.clear();
+            } else {
+                marked = new Set<HTMLElement>();
+                this.activeMarkedEls.set(doc, marked);
+                const oldParents = doc.querySelectorAll('.cf-active-parent, .cf-is-active');
+                for (let i = 0; i < oldParents.length; i++) {
+                    oldParents[i].classList.remove('cf-active-parent', 'cf-is-active');
+                }
             }
-            
+
             // Add to currently active elements (strictly in file-explorer and notebook-navigator, not outline or tag view)
             const activeItems = doc.querySelectorAll('.nav-files-container .is-active, .notebook-navigator .is-active');
             for (let i = 0; i < activeItems.length; i++) {
-                const item = activeItems[i];
-                if (!item) continue;
+                const item = activeItems[i] as HTMLElement;
+                if (!item || item.classList.contains('nav-folder-title')) continue;
 
-                const parentFolderNode = item.closest('.tree-item.nav-folder, .nav-folder');
-                const parentTreeItem = item.closest('.tree-item, .nav-file');
+                const parentFolderNode = item.closest<HTMLElement>('.tree-item.nav-folder, .nav-folder');
+                const parentTreeItem = item.closest<HTMLElement>('.tree-item, .nav-file');
 
-                // If the active item is a folder title itself, do not hide it
-                if (item.matches('.nav-folder-title')) {
-                    continue;
-                }
-                
-                // Helper to check if item is explicitly hidden by a folder note plugin
-                const isFolderNoteHidden = (): boolean => {
-                    const styleAttr = item.getAttribute('style') || '';
-                    const parentStyle = parentTreeItem?.getAttribute('style') || '';
-                    
-                    return (
-                        styleAttr.includes('display: none') || styleAttr.includes('display:none') ||
-                        parentStyle.includes('display: none') || parentStyle.includes('display:none') ||
-                        item.matches('.is-folder-note-hidden, .fn-hidden, .folder-note-hidden') ||
-                        (parentTreeItem ? parentTreeItem.matches('.is-folder-note-hidden, .fn-hidden, .folder-note-hidden') : false)
-                    );
-                };
+                const isHidden =
+                    item.style.display === 'none' ||
+                    parentTreeItem?.style.display === 'none' ||
+                    item.classList.contains('is-folder-note-hidden') ||
+                    item.classList.contains('fn-hidden') ||
+                    item.classList.contains('folder-note-hidden') ||
+                    (parentTreeItem !== null && (
+                        parentTreeItem.classList.contains('is-folder-note-hidden') ||
+                        parentTreeItem.classList.contains('fn-hidden') ||
+                        parentTreeItem.classList.contains('folder-note-hidden')
+                    ));
 
-                if (isFolderNoteHidden()) {
+                if (isHidden) {
                     // Highlight the parent folder title when the note file itself is hidden
                     if (parentFolderNode) {
                         parentFolderNode.classList.add('cf-active-parent');
-                        const folderTitleEl = parentFolderNode.querySelector(':scope > .tree-item-self, :scope > .nav-folder-title');
+                        marked.add(parentFolderNode);
+                        const folderTitleEl = parentFolderNode.querySelector<HTMLElement>(':scope > .tree-item-self, :scope > .nav-folder-title');
                         if (folderTitleEl) {
                             folderTitleEl.classList.add('is-active', 'cf-active-parent', 'cf-is-active');
+                            marked.add(folderTitleEl);
                         }
                     }
                 } else {
                     if (item.parentElement) {
                         item.parentElement.classList.add('cf-active-parent');
+                        marked.add(item.parentElement);
                     }
                     if (parentFolderNode) {
                         parentFolderNode.classList.add('cf-active-parent');
+                        marked.add(parentFolderNode);
                     }
                     item.classList.add('cf-is-active');
+                    marked.add(item);
                 }
             }
-        });
+        }
     }
 
     private registerEvent(ref: obsidian.EventRef) {

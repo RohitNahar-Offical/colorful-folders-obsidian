@@ -97,37 +97,80 @@ export function adjustBrightnessValues(r: number, g: number, b: number, amount: 
     };
 }
 
+const HEX_BYTE: readonly string[] = Array.from({ length: 256 }, (_, i) =>
+    (i < 16 ? "0" : "") + i.toString(16)
+);
+const SAFE_ESCAPE_RE = /[\\"'[\]=^]/g;
+
+function parseRgbInt(str: string, start: number, end: number, fallback: number): number {
+    let i = start;
+    while (i < end && str.charCodeAt(i) <= 32) i++;
+    if (i >= end) return fallback;
+    let sign = 1;
+    const first = str.charCodeAt(i);
+    if (first === 45) { sign = -1; i++; }
+    else if (first === 43) { i++; }
+    let val = 0;
+    let hasDigits = false;
+    while (i < end) {
+        const c = str.charCodeAt(i) - 48;
+        if (c < 0 || c > 9) break;
+        val = val * 10 + c;
+        hasDigits = true;
+        i++;
+    }
+    return hasDigits ? sign * val : fallback;
+}
+
 export function adjustBrightnessRgb(rgb: string, amount: number): string {
     if (!rgb || rgb.indexOf('var(') !== -1) return "120, 120, 120";
 
-    let str = rgb;
-    const startParen = str.indexOf('(');
+    let start = 0;
+    let end = rgb.length;
+    const startParen = rgb.indexOf('(');
     if (startParen !== -1) {
-        const endParen = str.indexOf(')', startParen);
-        str = endParen !== -1 ? str.substring(startParen + 1, endParen) : str.substring(startParen + 1);
+        start = startParen + 1;
+        const endParen = rgb.indexOf(')', start);
+        if (endParen !== -1) end = endParen;
     }
-    
+
     let r = 120, g = 120, b = 120;
-    let idx1 = str.indexOf(',');
-    if (idx1 !== -1) {
-        let idx2 = str.indexOf(',', idx1 + 1);
-        if (idx2 !== -1) {
-            r = parseInt(str.substring(0, idx1).trim(), 10);
-            g = parseInt(str.substring(idx1 + 1, idx2).trim(), 10);
-            b = parseInt(str.substring(idx2 + 1).trim(), 10);
-            if (isNaN(r)) r = 120;
-            if (isNaN(g)) g = 120;
-            if (isNaN(b)) b = 120;
+    const idx1 = rgb.indexOf(',', start);
+    if (idx1 !== -1 && idx1 < end) {
+        const idx2 = rgb.indexOf(',', idx1 + 1);
+        if (idx2 !== -1 && idx2 < end) {
+            r = parseRgbInt(rgb, start, idx1, 120);
+            g = parseRgbInt(rgb, idx1 + 1, idx2, 120);
+            b = parseRgbInt(rgb, idx2 + 1, end, 120);
         }
     }
 
-    const res = adjustBrightnessValues(r, g, b, amount);
-    return `${res.r}, ${res.g}, ${res.b}`;
+    let nr: number, ng: number, nb: number;
+    if (amount < 0) {
+        const factor = 1 + amount;
+        nr = (r * factor + 0.5) | 0;
+        ng = (g * factor + 0.5) | 0;
+        nb = (b * factor + 0.5) | 0;
+    } else {
+        const invAmount = 1 - amount;
+        nr = (255 - (255 - r) * invAmount + 0.5) | 0;
+        ng = (255 - (255 - g) * invAmount + 0.5) | 0;
+        nb = (255 - (255 - b) * invAmount + 0.5) | 0;
+    }
+    if (nr < 0) nr = 0; else if (nr > 255) nr = 255;
+    if (ng < 0) ng = 0; else if (ng > 255) ng = 255;
+    if (nb < 0) nb = 0; else if (nb > 255) nb = 255;
+    return `${nr}, ${ng}, ${nb}`;
 }
 
 export function normalizeVaultPath(path: string): string {
     if (!path) return "";
-    if (path.indexOf('\\') === -1 && path.indexOf('//') === -1 && !path.startsWith('/') && !path.endsWith('/')) {
+    if (
+        path.indexOf('\\') === -1 &&
+        path.indexOf('//') === -1 &&
+        path.charCodeAt(0) !== 47 &&
+        path.charCodeAt(path.length - 1) !== 47
+    ) {
         return path.trim();
     }
     return path
@@ -140,10 +183,7 @@ export function normalizeVaultPath(path: string): string {
 export function safeEscape(path: string): string {
     if (!path) return "";
     const norm = normalizeVaultPath(path);
-    if (!/[\\"'[\]=^]/.test(norm)) {
-        return norm;
-    }
-    return norm.replace(/[\\"'[\]=^]/g, '\\$&');
+    return norm.replace(SAFE_ESCAPE_RE, '\\$&');
 }
 
 const paletteCache = new LRUCache<string, { rgb: string, hex: string }[] | null>(MAX_CACHE_SIZE);
@@ -209,7 +249,7 @@ export function hsvToRgb(h: number, s: number, v: number) {
 }
 
 export function rgbToHex(r: number, g: number, b: number): string {
-    return "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
+    return "#" + HEX_BYTE[r & 255] + HEX_BYTE[g & 255] + HEX_BYTE[b & 255];
 }
 export function parseColorToHexAlpha(color: string): { hex: string, alpha: number } {
     if (!color || color.trim() === '') return { hex: "#ffffff", alpha: 1 };

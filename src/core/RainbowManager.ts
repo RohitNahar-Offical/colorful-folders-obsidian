@@ -1,4 +1,4 @@
-import { hexToRgbObj, adjustBrightnessValues, adjustBrightnessRgb } from '../common/utils';
+import { hexToRgbObj, adjustBrightnessValues } from '../common/utils';
 import { LRUCache } from '../common/LRUCache';
 
 export interface RainbowGradientOpts {
@@ -192,10 +192,16 @@ export class RainbowManager {
 
         if (effAmount !== 0) {
             const rgbS = hexToRgbObj(sC);
-            if (rgbS) sC = `rgb(${adjustBrightnessRgb(`${rgbS.r},${rgbS.g},${rgbS.b}`, effAmount)})`;
+            if (rgbS) {
+                const adjS = adjustBrightnessValues(rgbS.r, rgbS.g, rgbS.b, effAmount);
+                sC = `rgb(${adjS.r}, ${adjS.g}, ${adjS.b})`;
+            }
 
             const rgbE = hexToRgbObj(eC);
-            if (rgbE) eC = `rgb(${adjustBrightnessRgb(`${rgbE.r},${rgbE.g},${rgbE.b}`, effAmount)})`;
+            if (rgbE) {
+                const adjE = adjustBrightnessValues(rgbE.r, rgbE.g, rgbE.b, effAmount);
+                eC = `rgb(${adjE.r}, ${adjE.g}, ${adjE.b})`;
+            }
         }
 
         return [sC, eC];
