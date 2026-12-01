@@ -43,7 +43,20 @@ export class PluginLifecycleService {
             this.plugin.domObserverService.syncTagPaneDataset();
             this.plugin.dividerManager.syncDividers();
 
-            // Defer disk scanning and cache prewarming to post-startup idle time (~1s delay)
+            // Start streaming local icon packs immediately after first paint so onload() stays <50ms
+            // while custom/pack icons appear without a 1-2s idle delay
+            if (!this.plugin.isLocalCustomIconsLoaded()) {
+                window.setTimeout(() => {
+                    if (this.plugin._isUnloading) return;
+                    void this.plugin.loadLocalCustomIcons().then(() => {
+                        if (this.plugin._isUnloading) return;
+                        this.plugin.registerCustomIcons();
+                        void this.plugin.generateStyles();
+                    });
+                }, 0);
+            }
+
+            // Defer vault SVG folder scanning and cache prewarming to post-startup idle time
             const scheduleIdle = (fn: () => void) => {
                 const win = window as unknown as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number };
                 if (typeof win.requestIdleCallback === "function") {
@@ -55,11 +68,6 @@ export class PluginLifecycleService {
 
             scheduleIdle(() => {
                 if (this.plugin._isUnloading) return;
-                if (!this.plugin.isLocalCustomIconsLoaded()) {
-                    void this.plugin.loadLocalCustomIcons().then(() => {
-                        this.plugin.registerCustomIcons();
-                    });
-                }
                 void this.plugin.loadLocalIcons();
                 this.prewarmIconCaches();
             });

@@ -165,6 +165,7 @@ export default class ColorfulFoldersPlugin
         const isFirstRunOrVersionChange = !this.settings.lastVersion || this.settings.lastVersion !== currentVersion;
 
         if (isFirstRunOrVersionChange) {
+          await this.loadLocalCustomIcons();
           let hasSimpleIcons = false;
           let hasTablerIcons = false;
           for (const k in this.localCustomIcons) {
@@ -471,6 +472,7 @@ export default class ColorfulFoldersPlugin
   }
 
   private _localCustomIconsLoaded: boolean = false;
+  private _loadLocalCustomIconsPromise: Promise<void> | null = null;
 
   isLocalCustomIconsLoaded(): boolean {
     return this._localCustomIconsLoaded;
@@ -478,102 +480,142 @@ export default class ColorfulFoldersPlugin
 
   async loadLocalCustomIcons(): Promise<void> {
     if (this._localCustomIconsLoaded) return;
-    try {
-      const adapter = this.app.vault.adapter;
-      const iconsDir = this.getIconsDirPath();
-      if (!(await adapter.exists(iconsDir))) {
+    if (this._loadLocalCustomIconsPromise !== null) return this._loadLocalCustomIconsPromise;
+
+    this._loadLocalCustomIconsPromise = (async () => {
+      try {
+        const adapter = this.app.vault.adapter;
+        const iconsDir = this.getIconsDirPath();
+        if (!(await adapter.exists(iconsDir))) {
+          this.localCustomIcons = {};
+          this.userCustomIcons = {};
+          this._localCustomIconsLoaded = true;
+          this._customIconsVersion++;
+          return;
+        }
         this.localCustomIcons = {};
         this.userCustomIcons = {};
-        this._localCustomIconsLoaded = true;
-        this._customIconsVersion++;
-        return;
-      }
-      this.localCustomIcons = {};
-      this.userCustomIcons = {};
-      const listResult = await adapter.list(iconsDir);
+        const listResult = await adapter.list(iconsDir);
 
-      const jsonFiles = listResult.files.filter(f => f.endsWith('.json'));
-      if (jsonFiles.length === 0) {
-        this._localCustomIconsLoaded = true;
-        this._customIconsVersion++;
-        return;
-      }
-
-      // Collect known dedicated pack file prefixes (excluding custom-icons.json / custom.json)
-      const dedicatedPackPrefixes: string[] = [];
-      for (const filePath of jsonFiles) {
-        const norm = filePath.replace(/\\/g, '/');
-        const fileName = norm.split('/').pop() || '';
-        if (fileName !== 'custom-icons.json' && fileName !== 'custom.json') {
-          dedicatedPackPrefixes.push(fileName.replace(/\.json$/, '').toLowerCase());
+        const jsonFiles = listResult.files.filter(f => f.endsWith('.json'));
+        if (jsonFiles.length === 0) {
+          this._localCustomIconsLoaded = true;
+          this._customIconsVersion++;
+          return;
         }
-      }
 
-      // Parallelize disk reads across pack JSON files for high-speed startup
-      const readResults = await Promise.all(
-        jsonFiles.map(async (filePath) => {
-          try {
-            const raw = await adapter.read(filePath);
-            return { filePath, raw };
-          } catch (e) {
-            console.error(`Colorful Folders: Failed to read local icon file ${filePath}`, e);
-            return null;
-          }
-        })
-      );
-
-      let customIconsPruned = false;
-      for (const item of readResults) {
-        if (!item || !item.raw) continue;
-        const { filePath, raw } = item;
-        try {
+        // Collect known dedicated pack file prefixes (excluding custom-icons.json / custom.json)
+        const dedicatedPackPrefixes: string[] = [];
+        for (const filePath of jsonFiles) {
           const norm = filePath.replace(/\\/g, '/');
           const fileName = norm.split('/').pop() || '';
-          const isCustomFile = fileName === 'custom-icons.json' || fileName === 'custom.json';
-          const parsed = JSON.parse(raw) as Record<string, string>;
-          if (parsed && typeof parsed === 'object') {
-            for (const id in parsed) {
-              let svg = parsed[id];
-              if (typeof svg === 'string' && svg.indexOf('\\"') !== -1) {
-                svg = svg.replace(/\\"/g, '"');
-              }
-
-              if (isCustomFile) {
-                // If custom-icons.json contains icons from installed packs, prune them from userCustomIcons
-                const idLower = id.toLowerCase();
-                const belongsToPack = dedicatedPackPrefixes.some(
-                  p => idLower.startsWith(`${p}-`) || idLower.startsWith(`${p}:`) || idLower.startsWith(`${p}_`)
-                );
-                if (belongsToPack) {
-                  customIconsPruned = true;
-                  continue;
-                }
-                this.userCustomIcons[id] = svg;
-              }
-
-              this.localCustomIcons[id] = svg;
-            }
+          if (fileName !== 'custom-icons.json' && fileName !== 'custom.json') {
+            dedicatedPackPrefixes.push(fileName.replace(/\.json$/, '').toLowerCase());
           }
-        } catch (e) {
-          console.error(`Colorful Folders: Failed to parse local icon file ${filePath}`, e);
         }
-      }
 
-      // Auto-heal: If custom-icons.json was contaminated with duplicate pack icons, re-save it cleanly!
-      if (customIconsPruned) {
-        const customPath = `${iconsDir}/custom-icons.json`;
-        await adapter.write(customPath, JSON.stringify(this.userCustomIcons || {}));
-        console.debug("Colorful Folders: Pruned duplicate pack icons from custom-icons.json");
-      }
+        // Sort smallest files first (custom-icons.json first) so essential packs load fastest
+        const filesWithSizes = await Promise.all(
+          jsonFiles.map(async (filePath) => {
+            try {
+              const stat = await adapter.stat(filePath);
+              const fileName = (filePath.replace(/\\/g, '/').split('/').pop() || '').toLowerCase();
+              const isCustom = fileName === 'custom-icons.json' || fileName === 'custom.json';
+              return { filePath, size: isCustom ? -1 : (stat?.size ?? 0) };
+            } catch {
+              return { filePath, size: 0 };
+            }
+          })
+        );
+        filesWithSizes.sort((a, b) => a.size - b.size);
 
-      this._localCustomIconsLoaded = true;
-      this._customIconsVersion++;
-      this.iconCache?.clear();
-      this.iconManager?.invalidateCategoryCache();
-      this.animatedIconService?.invalidateCache();
-    } catch (e) {
-      console.error("Colorful Folders: Error loading local custom icons", e);
-    }
+        // Intern repeated large SVG strings (e.g. alias duplicates) to cut heap usage
+        const svgInternPool = new Map<string, string>();
+        let customIconsPruned = false;
+
+        for (let fIdx = 0; fIdx < filesWithSizes.length; fIdx++) {
+          if (this._isUnloading) return;
+          const { filePath } = filesWithSizes[fIdx];
+
+          let raw = '';
+          try {
+            raw = await adapter.read(filePath);
+          } catch (e) {
+            console.error(`Colorful Folders: Failed to read local icon file ${filePath}`, e);
+            continue;
+          }
+          if (!raw) continue;
+
+          try {
+            const norm = filePath.replace(/\\/g, '/');
+            const fileName = norm.split('/').pop() || '';
+            const isCustomFile = fileName === 'custom-icons.json' || fileName === 'custom.json';
+            const parsed = JSON.parse(raw) as Record<string, string>;
+            raw = ''; // Allow GC of raw JSON string immediately
+
+            if (parsed && typeof parsed === 'object') {
+              for (const id in parsed) {
+                let svg = parsed[id];
+                if (typeof svg === 'string') {
+                  if (svg.indexOf('\\"') !== -1) {
+                    svg = svg.replace(/\\"/g, '"');
+                  }
+                  if (svg.length > 256) {
+                    const existing = svgInternPool.get(svg);
+                    if (existing !== undefined) {
+                      svg = existing;
+                    } else {
+                      svgInternPool.set(svg, svg);
+                    }
+                  }
+                }
+
+                if (isCustomFile) {
+                  const idLower = id.toLowerCase();
+                  const belongsToPack = dedicatedPackPrefixes.some(
+                    p => idLower.startsWith(`${p}-`) || idLower.startsWith(`${p}:`) || idLower.startsWith(`${p}_`)
+                  );
+                  if (belongsToPack) {
+                    customIconsPruned = true;
+                    continue;
+                  }
+                  this.userCustomIcons[id] = svg;
+                }
+
+                this.localCustomIcons[id] = svg;
+              }
+            }
+          } catch (e) {
+            console.error(`Colorful Folders: Failed to parse local icon file ${filePath}`, e);
+          }
+
+          // Yield between pack files so Obsidian's UI stays responsive
+          if (fIdx < filesWithSizes.length - 1) {
+            await new Promise<void>(resolve => window.setTimeout(resolve, 0));
+          }
+        }
+        svgInternPool.clear();
+
+        // Auto-heal: If custom-icons.json was contaminated with duplicate pack icons, re-save it cleanly!
+        if (customIconsPruned) {
+          const customPath = `${iconsDir}/custom-icons.json`;
+          await adapter.write(customPath, JSON.stringify(this.userCustomIcons || {}));
+          console.debug("Colorful Folders: Pruned duplicate pack icons from custom-icons.json");
+        }
+
+        this._localCustomIconsLoaded = true;
+        this._customIconsVersion++;
+        this.iconCache?.clear();
+        this.iconManager?.invalidateCategoryCache();
+        this.animatedIconService?.invalidateCache();
+      } catch (e) {
+        console.error("Colorful Folders: Error loading local custom icons", e);
+      } finally {
+        this._loadLocalCustomIconsPromise = null;
+      }
+    })();
+
+    return this._loadLocalCustomIconsPromise;
   }
 
   addCustomIcon(id: string, svg: string): void {
@@ -724,6 +766,7 @@ export default class ColorfulFoldersPlugin
     this.userCustomIcons = {};
     this.localFileSystemIcons = {};
     this._localCustomIconsLoaded = false;
+    this._loadLocalCustomIconsPromise = null;
     this._customIconsVersion++;
     this.settings.iconPackPriorityOrder = [...DEFAULT_ICON_PACK_ORDER];
     this.iconCache?.clear();
@@ -832,12 +875,11 @@ export default class ColorfulFoldersPlugin
       }
     }
 
-    await this.loadLocalCustomIcons();
-
     const data = loadedData || {};
 
     // Migration: Extract bloated customIcons from data.json to local JSON asset files (only on legacy upgrades)
     if (data.customIcons && Object.keys(data.customIcons).length > 0) {
+      await this.loadLocalCustomIcons();
       Object.assign(this.localCustomIcons, data.customIcons);
       await this.saveLocalCustomIcons();
       data.customIcons = {};
