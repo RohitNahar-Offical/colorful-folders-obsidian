@@ -34,6 +34,14 @@ export class MenuHelper {
                             delete styleObj.dividerLineStyle;
                             delete styleObj.dividerUpper;
                             delete styleObj.dividerGlass;
+                            delete styleObj.dividerIconColor;
+                            delete styleObj.dividerIconPosition;
+                            delete styleObj.dividerPillMode;
+                            delete styleObj.dividerDescription;
+                            delete styleObj.dividerPillColor;
+                            delete styleObj.dividerLinePaddingLeft;
+                            delete styleObj.dividerLinePaddingRight;
+                            delete styleObj.dividerThickness;
                         }
                         
                         await plugin.saveSettings();

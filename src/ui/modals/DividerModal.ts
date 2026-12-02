@@ -53,7 +53,7 @@ export class DividerModal extends BaseCfModal {
         const defaultIcon = existingStyle.icon || eff.icon || eff.iconId || "";
 
         this.config = {
-            name: existingStyle.dividerText || item.name,
+            name: existingStyle.dividerText || this.getDefaultItemLabel(),
             color: existingStyle.dividerColor || defaultColor,
             alignment: existingStyle.dividerAlignment || "center",
             lineStyle: existingStyle.dividerLineStyle || "global",
@@ -88,7 +88,7 @@ export class DividerModal extends BaseCfModal {
 
         const titleWrap = headerTop.createDiv({ cls: "cf-dm-header-titles" });
         titleWrap.createDiv({ text: t("modal.divider.subtitle"), cls: "cf-dm-title" });
-        titleWrap.createDiv({ text: t("modal.divider.organizing", { name: this.item.name }), cls: "cf-dm-subtitle" });
+        titleWrap.createDiv({ text: t("modal.divider.organizing", { name: this.getDefaultItemLabel() }), cls: "cf-dm-subtitle" });
 
         this._previewBarEl = header.createDiv({ cls: "cf-dm-preview-bar" });
         this._refreshLivePreview();
@@ -398,6 +398,9 @@ export class DividerModal extends BaseCfModal {
             delete styleObj.dividerIconPosition;
             delete styleObj.dividerPillMode;
             delete styleObj.dividerDescription;
+            delete styleObj.dividerPillColor;
+            delete styleObj.dividerLinePaddingLeft;
+            delete styleObj.dividerLinePaddingRight;
             delete styleObj.dividerThickness;
 
             this.plugin.settings.customFolderColors[this.path] = styleObj;
@@ -492,11 +495,12 @@ export class DividerModal extends BaseCfModal {
             this.renderIconInto(ic, this.config.icon, "13px");
         }
 
+        const fallbackName = this.getDefaultItemLabel();
         const label = chip.createSpan({
-            text: this.config.name || this.item.name,
+            text: this.config.name || fallbackName,
             cls: `cf-dm-preview-chip-label${this.config.isUpper ? " is-upper" : ""}`
         });
-        if (!this.config.name && !this.item.name) label.setText("Section");
+        if (!this.config.name && !fallbackName) label.setText("Section");
 
         if (this.config.icon && (this.config.iconPosition === "right" || this.config.iconPosition === "both")) {
             const ic = chip.createSpan({ cls: "cf-dm-preview-icon" });
@@ -527,6 +531,10 @@ export class DividerModal extends BaseCfModal {
         this._previewIconEl.empty();
         const iconId = this.config.icon || "separator-horizontal";
         this.renderIconInto(this._previewIconEl, iconId, "18px");
+    }
+
+    private getDefaultItemLabel(): string {
+        return this.item instanceof obsidian.TFile ? this.item.basename : this.item.name;
     }
 
     onClose() {

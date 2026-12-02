@@ -262,6 +262,20 @@ body .nav-files-container .cf-divider-icon svg {
     pointer-events: auto;
 }
 
+.cf-premium-popover.cf-modal-preview {
+    position: relative;
+    top: auto;
+    left: auto;
+    z-index: auto;
+    transform: none;
+    width: 100%;
+    max-width: none;
+    animation: none;
+    display: block;
+    margin-bottom: 10px;
+    box-sizing: border-box;
+}
+
 .theme-light .cf-premium-popover {
     background: rgba(255, 255, 255, 0.65);
     border: 1px solid rgba(0, 0, 0, 0.12);

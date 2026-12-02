@@ -450,7 +450,10 @@ export class DividerManager {
 
     syncDividers() {
         if (this.plugin.isSyncingDividers) return;
-        if (!this.hasAnyDividers()) return;
+        if (!this.hasAnyDividers()) {
+            this.clean();
+            return;
+        }
 
         const allContainers = this.plugin.getAllExplorerContainers();
 
