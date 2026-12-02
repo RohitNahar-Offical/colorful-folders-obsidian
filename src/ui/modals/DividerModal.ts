@@ -492,7 +492,7 @@ export class DividerModal extends BaseCfModal {
 
         if (this.config.icon && (this.config.iconPosition === "left" || this.config.iconPosition === "both")) {
             const ic = chip.createSpan({ cls: "cf-dm-preview-icon" });
-            this.renderIconInto(ic, this.config.icon, "13px");
+            this.renderIconInto(ic, this.config.icon, "15px");
         }
 
         const fallbackName = this.getDefaultItemLabel();
@@ -504,7 +504,7 @@ export class DividerModal extends BaseCfModal {
 
         if (this.config.icon && (this.config.iconPosition === "right" || this.config.iconPosition === "both")) {
             const ic = chip.createSpan({ cls: "cf-dm-preview-icon" });
-            this.renderIconInto(ic, this.config.icon, "13px");
+            this.renderIconInto(ic, this.config.icon, "15px");
         }
 
         if (showRightLine) {

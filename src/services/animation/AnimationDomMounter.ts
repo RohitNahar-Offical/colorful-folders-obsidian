@@ -32,6 +32,7 @@ export class AnimationDomMounter {
             const liveIcons = containers[i].querySelectorAll<HTMLElement>(ANIMATION_SELECTORS.LIVE_ICON);
             for (let j = 0; j < liveIcons.length; j++) {
                 const liveIcon = liveIcons[j];
+                if (liveIcon.closest('.cf-interactive-divider')) continue;
                 const rowEl = liveIcon.closest<HTMLElement>(ANIMATION_SELECTORS.NAV_ROW);
                 rowEl?.classList.remove('cf-animated-icon-active', 'cf-has-animated-closed', 'cf-has-animated-open');
                 this._viewportManager.unobserve(liveIcon);
@@ -76,6 +77,7 @@ export class AnimationDomMounter {
         const existingLiveIcons = container.querySelectorAll<HTMLElement>(ANIMATION_SELECTORS.LIVE_ICON);
         for (let j = 0; j < existingLiveIcons.length; j++) {
             const liveIcon = existingLiveIcons[j];
+            if (liveIcon.closest('.cf-interactive-divider')) continue;
             const rowEl = liveIcon.closest<HTMLElement>(ANIMATION_SELECTORS.NAV_ROW);
             const rowPath = rowEl?.getAttribute('data-path');
             const targetConfig = rowPath ? targetsMap.get(rowPath) : undefined;

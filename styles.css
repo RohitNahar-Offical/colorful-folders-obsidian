@@ -151,36 +151,54 @@ body .nav-files-container [data-path] .nn-navitem-name::before {
 }
 
 body .nav-files-container .cf-divider-chip {
-    display: flex;
+    display: inline-flex;
     align-items: center;
+    justify-content: center;
     color: var(--cf-divider-color);
     font-size: var(--cf-divider-font-size);
     font-weight: var(--cf-divider-font-weight, 700);
     text-transform: var(--cf-divider-text-transform);
     letter-spacing: var(--cf-divider-letter-spacing);
     white-space: nowrap;
-    gap: 0;
+    gap: 7px;
 }
 
 body .nav-files-container .cf-divider-label {
-    display: block;
-    margin: 0 12px;
-    transform: translateX(0.075em);
+    display: inline-flex;
+    align-items: center;
+    line-height: 1;
+    margin: 0;
 }
 
 body .nav-files-container .cf-divider-emoji-icon,
-body .nav-files-container .cf-divider-icon {
-    display: flex;
+body .nav-files-container .cf-divider-icon,
+body .nav-files-container .cf-divider-custom-icon,
+body .nav-files-container .cf-divider-animated-icon {
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 24px;
+    flex-shrink: 0;
+    line-height: 1;
 }
 
 body .nav-files-container .cf-divider-icon svg {
-    width: 14px;
-    height: 14px;
+    width: 16px;
+    height: 16px;
     stroke: var(--cf-divider-color);
-    stroke-width: 2.5px;
+    stroke-width: 2.25px;
+}
+
+body .nav-files-container .cf-divider-animated-icon .cf-live-animated-icon {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+}
+
+body .nav-files-container .cf-divider-animated-icon .cf-live-animated-icon svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+    color: var(--cf-animated-icon-color, var(--cf-divider-color));
 }
 
 /* Liquid Glass Markdown Popover */

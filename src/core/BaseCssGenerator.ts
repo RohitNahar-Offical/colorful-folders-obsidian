@@ -576,9 +576,9 @@ export function generateDividerCss(settings: ColorfulFoldersSettings): string {
         }
         
         .cf-divider-chip {
-            display: flex !important;
+            display: inline-flex !important;
             align-items: center !important;
-            padding: ${settings.dividerPillMode ? '6px 20px' : '2px 6px'} !important;
+            justify-content: center !important;
             font-size: var(--cf-divider-font-size, 10.5px) !important;
             font-weight: var(--cf-divider-font-weight, 800) !important;
             letter-spacing: var(--cf-divider-letter-spacing, 0.15em) !important;
@@ -587,37 +587,43 @@ export function generateDividerCss(settings: ColorfulFoldersSettings): string {
             border-radius: 40px !important;
             width: fit-content !important;
             max-width: 85% !important;
-            gap: 0 !important;
-            ${settings.dividerPillMode ? `
-                box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-                border: 1px solid rgba(var(--mono-rgb-100), 0.15);
-            ` : `
-                box-shadow: none;
-                border: none;
-                background: transparent;
-            `}
+            gap: 7px !important;
             z-index: 6 !important;
         }
 
-        .cf-divider-emoji-icon {
-            display: flex !important;
+        .cf-divider-emoji-icon,
+        .cf-divider-icon,
+        .cf-divider-custom-icon,
+        .cf-divider-animated-icon {
+            display: inline-flex !important;
             align-items: center !important;
             justify-content: center !important;
-            width: 24px !important;
-            font-size: 1.2em !important;
+            flex-shrink: 0 !important;
+            line-height: 1 !important;
         }
 
-        .cf-divider-icon {
-            display: flex !important;
-            align-items: center !important;
-            justify-content: center !important;
-            width: 24px !important;
+        .cf-divider-emoji-icon {
+            font-size: 1.25em !important;
+        }
+
+        .cf-divider-animated-icon .cf-live-animated-icon {
+            width: 16px !important;
+            height: 16px !important;
+            margin: 0 !important;
+        }
+
+        .cf-divider-animated-icon .cf-live-animated-icon svg {
+            width: 100% !important;
+            height: 100% !important;
+            display: block !important;
+            color: var(--cf-animated-icon-color, var(--cf-divider-color)) !important;
         }
 
         .cf-divider-label {
-            display: block !important;
-            margin: 0 12px !important;
-            transform: translateX(0.075em) !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            line-height: 1 !important;
+            margin: 0 !important;
         }
         
         .cf-interactive-divider.is-collapsed .cf-divider-chip {

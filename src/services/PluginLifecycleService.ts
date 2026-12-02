@@ -52,6 +52,7 @@ export class PluginLifecycleService {
                         if (this.plugin._isUnloading) return;
                         this.plugin.registerCustomIcons();
                         void this.plugin.generateStyles();
+                        this.plugin.dividerManager?.syncDividers();
                     });
                 }, 0);
             }

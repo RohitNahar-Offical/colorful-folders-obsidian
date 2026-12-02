@@ -64,8 +64,9 @@ export class DividerManager {
         const effectiveStyle = typeof folderStyle === 'object' && folderStyle ? folderStyle : {};
         const rawIcon = (conf.dividerIcon !== undefined && conf.dividerIcon !== '')
             ? conf.dividerIcon.trim()
-            : (conf.icon ? conf.icon.trim() : (effectiveStyle.icon ? effectiveStyle.icon.trim() : ''));
-        const configKey = `${name}_${color}_${isUpper}_${alignment}_${useGlass}_${lineStyle}_${pillMode}_${rawIcon}_${conf.dividerIconColor || ''}_${dividerThickness}_${padLeft}_${padRight}_${conf.dividerDescription || ''}_${iconPosition}`;
+            : (conf.icon || conf.iconId || effectiveStyle.icon || effectiveStyle.iconId || '').trim();
+        const iconsVer = this.plugin.isLocalCustomIconsLoaded() ? 1 : 0;
+        const configKey = `${name}_${color}_${isUpper}_${alignment}_${useGlass}_${lineStyle}_${pillMode}_${rawIcon}_${conf.dividerIconColor || ''}_${dividerThickness}_${padLeft}_${padRight}_${conf.dividerDescription || ''}_${iconPosition}_${iconsVer}`;
         div.dataset.dividerKey = configKey;
 
         // ——— Bridge (flex row: line — chip — line) ———————————————————————————————————
@@ -150,12 +151,23 @@ export class DividerManager {
             });
         }
 
-        // Icon (Lucide, custom SVG, or emoji)
+        // Icon (Animated SVG, Lucide, custom SVG, or emoji)
         const addIcon = () => {
             if (!rawIcon) return;
 
             const iconColor = conf.dividerIconColor || color;
-            const svgStr = this.plugin.getCustomIcon(rawIcon);
+            const animTemplate = this.plugin.animatedIconService?.getAnimatedIconElement(rawIcon);
+            if (animTemplate) {
+                const iconWrap = chip.createSpan({ cls: 'cf-divider-animated-icon' });
+                const cloned = animTemplate.cloneNode(true) as HTMLElement;
+                cloned.setAttribute('data-cf-visible', 'true');
+                cloned.setCssProps({ '--cf-animated-icon-color': iconColor });
+                iconWrap.appendChild(cloned);
+                this.plugin.animatedIconService?.observeElement(cloned);
+                return;
+            }
+
+            const svgStr = this.plugin.getCustomIcon(rawIcon) || this.plugin.iconManager?.getRawIconSvg(rawIcon);
             const isCustom = !!svgStr;
 
             if (isCustom && svgStr) {
@@ -163,15 +175,17 @@ export class DividerManager {
                 const normalized = this.plugin.iconManager.normalizeSvg(svgStr);
                 const iconWrap = chip.createSpan({ cls: 'cf-divider-custom-icon' });
                 iconWrap.setCssStyles({
-                    display: 'inline-block',
-                    width: '14px',
-                    height: '14px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: '0',
+                    width: '16px',
+                    height: '16px',
                     backgroundColor: iconColor,
                     maskImage: `url("data:image/svg+xml,${normalized}")`,
                     maskRepeat: 'no-repeat',
                     maskPosition: 'center',
                     maskSize: 'contain',
-                    verticalAlign: 'middle',
                     marginRight: '0px'
                 });
             } else {
@@ -182,12 +196,11 @@ export class DividerManager {
                 if (svg) {
                     const finalColor = iconColor;
                     svg.setCssStyles({
-                        width: '14px',
-                        height: '14px',
+                        width: '16px',
+                        height: '16px',
                         stroke: finalColor,
                         fill: 'none',
-                        strokeWidth: '2.5px',
-                        verticalAlign: 'middle'
+                        strokeWidth: '2.25px'
                     });
                     // Force color on all internal paths to override hardcoded SVG colors
                     svg.querySelectorAll('path, circle, rect, ellipse, polyline, polygon').forEach((child) => {
@@ -545,6 +558,7 @@ export class DividerManager {
                 if (!targetEl) {
                     const stale = existingByPath.get(path);
                     if (stale) {
+                        this.unobserveDividerIcons(stale);
                         const parent = stale.parentElement;
                         if (parent) parent.classList.remove('cf-has-divider');
                         stale.remove();
@@ -568,14 +582,16 @@ export class DividerManager {
                 const effectiveStyleSync = typeof folderStyleSync === 'object' && folderStyleSync ? folderStyleSync : {};
                 const rawIconSync = (conf.dividerIcon !== undefined && conf.dividerIcon !== '')
                     ? conf.dividerIcon.trim()
-                    : (conf.icon ? conf.icon.trim() : (effectiveStyleSync.icon ? effectiveStyleSync.icon.trim() : ''));
-                const configKey = `${name}_${color}_${isUpper}_${alignment}_${useGlass}_${lineStyle}_${pillMode}_${rawIconSync}_${conf.dividerIconColor || ''}_${dividerThickness}_${padLeft}_${padRight}_${conf.dividerDescription || ''}_${iconPosition}`;
+                    : (conf.icon || conf.iconId || effectiveStyleSync.icon || effectiveStyleSync.iconId || '').trim();
+                const iconsVerSync = this.plugin.isLocalCustomIconsLoaded() ? 1 : 0;
+                const configKey = `${name}_${color}_${isUpper}_${alignment}_${useGlass}_${lineStyle}_${pillMode}_${rawIconSync}_${conf.dividerIconColor || ''}_${dividerThickness}_${padLeft}_${padRight}_${conf.dividerDescription || ''}_${iconPosition}_${iconsVerSync}`;
 
                 if (existing) {
                     if (existing.dataset.dividerKey === configKey && existing.parentElement === targetEl) {
                         targetEl.classList.add('cf-has-divider');
                         continue; // ZERO DOM touch if node already matches configKey!
                     }
+                    this.unobserveDividerIcons(existing);
                     const newNode = this.buildDividerNode(path, conf, container.ownerDocument);
                     existing.replaceWith(newNode);
                     targetEl.classList.add('cf-has-divider');
@@ -589,6 +605,7 @@ export class DividerManager {
 
             for (const [path, el] of existingByPath) {
                 if (!kept.has(path)) {
+                    this.unobserveDividerIcons(el);
                     const parent = el.parentElement;
                     if (parent) parent.classList.remove('cf-has-divider');
                     el.remove();
@@ -596,6 +613,15 @@ export class DividerManager {
             }
         } catch (e) {
             console.error("Colorful Folders: Failed to sync dividers for container", e as Error);
+        }
+    }
+
+    private unobserveDividerIcons(dividerEl: Element): void {
+        const animService = this.plugin.animatedIconService;
+        if (!animService) return;
+        const liveIcons = dividerEl.querySelectorAll<HTMLElement>('.cf-live-animated-icon');
+        for (let i = 0; i < liveIcons.length; i++) {
+            animService.unobserveElement(liveIcons[i]);
         }
     }
 
@@ -610,6 +636,7 @@ export class DividerManager {
         const allContainers = this.plugin.getAllExplorerContainers();
         allContainers.forEach(container => {
             container.querySelectorAll('.cf-interactive-divider').forEach(el => {
+                this.unobserveDividerIcons(el);
                 const parent = el.parentElement;
                 if (parent) parent.classList.remove('cf-has-divider');
                 el.remove();

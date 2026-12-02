@@ -112,6 +112,14 @@ export class AnimatedIconService {
         this.viewportManager.wakeElement(el);
     }
 
+    public observeElement(el: HTMLElement): void {
+        this.viewportManager.observe(el);
+    }
+
+    public unobserveElement(el: HTMLElement): void {
+        this.viewportManager.unobserve(el);
+    }
+
     /**
      * Replays single-shot animated icons upon user interaction.
      */
