@@ -1,94 +1,105 @@
-![Downloads](https://img.shields.io/github/downloads/RohitNahar-Offical/colorful-folders-obsidian/total?style=for-the-badge&logo=github&logoColor=white&color=0A66C2&label=Downloads) <a href="https://github.com/sponsors/RohitNahar-Offical"><img src="https://img.shields.io/badge/Sponsor-RohitNahar--Offical-ea4aaa?style=for-the-badge&logo=github-sponsors" alt="Sponsor RohitNahar-Offical" /></a>
-# 🌈 Colorful Folders for Obsidian
+![Colorful Folders for Obsidian Downloads](https://img.shields.io/github/downloads/RohitNahar-Offical/colorful-folders-obsidian/total?style=for-the-badge&logo=github&logoColor=white&color=0A66C2&label=Downloads) [![Sponsor RohitNahar-Offical](https://img.shields.io/badge/Sponsor-RohitNahar--Offical-ea4aaa?style=for-the-badge&logo=github-sponsors)](https://github.com/sponsors/RohitNahar-Offical)
+
+# 🌈 Colorful Folders for Obsidian — Custom Folder Colors, Smart Icons & File Explorer Styling
 
 **Transform your Obsidian file explorer from a plain text list into a vibrant, organized, and fast visual dashboard.**
 
-Colorful Folders automatically applies curated color palettes, smart icons, and visual hierarchy to your vault. Whether you want a clean, minimalist workspace or a neon cyberpunk look, this plugin makes finding your notes intuitive and your workspace effortless to scan.
+**Colorful Folders** is a lightweight, zero-lag Obsidian plugin that automatically applies curated color palettes, animated and static icons, and visual hierarchy to your vault. Whether you want a clean, minimalist workspace or a neon cyberpunk look, this plugin makes finding your notes intuitive and your workspace effortless to scan.
+
+### 📑 Quick Navigation
+* [What's New in v5.1.0](#-whats-new-in-v510--animated-icon-packs--baseline-expansion)
+* [Core Features](#-core-features)
+  * [Vivid Folder Colors & Visual Hierarchy](#-vivid-folder-colors--visual-hierarchy)
+  * [Smart Icons & No-Code Custom Rules](#-smart-icons--no-code-custom-rules)
+  * [Per-File & Per-Folder Custom Styling](#-per-file--per-folder-custom-styling)
+  * [Vault-Wide Sync (Tags, Headings & Graph View)](#-vault-wide-sync-tags-headings--graph-view)
+  * [Privacy Mode, Zero-Lag Speed & Compatibility](#%EF%B8%8F-privacy-mode-zero-lag-speed--compatibility)
+* [How to Install](#%EF%B8%8F-how-to-install)
+* [Quick Start Pro Tip](#-quick-start-pro-tip)
+* [Developer Documentation](#-developer-documentation)
 
 ---
 
-## 🚀 Latest Update: v5.1.0 — New Icon Packs & Baseline Expansion
+## 🚀 What's New in v5.1.0 — Animated Icon Packs & Baseline Expansion
 
-* **✨ New Animated & Featured Icon Packs:** Explore and download new icon packs directly from **Settings > Icon Settings**:
+* **✨ New Animated & Featured Icon Packs:** Browse and download new icon libraries directly inside Obsidian via **Settings > Icon Settings**:
   * **Line icons (Animated):** 1,200+ smooth animated line SVGs (`line-md`).
   * **Meteocons (Animated):** 440+ dynamic animated weather and atmosphere SVG icons.
   * **Generative UI (Animated):** 1,160+ smooth animated UI icons.
   * **useAnimations (Animated):** 300+ animated micro-interaction icons.
   * **Tabler, Simple Icons, Remix, Feather, Boxicons, FontAwesome, Octicons & RPG Awesome:** Thousands of high-quality vector icons for every note.
-* **🏆 Dynamic Pack Priority:** Re-order installed icon packs with drag-and-drop hierarchy so your favorite packs always take precedence.
-
+* **🏆 Dynamic Pack Priority:** Drag and drop your installed icon packs to set their hierarchy so your favorite packs always take precedence.
 
 ---
 
 ## ✨ Core Features
 
-### 🎨 Vivid Colors & Visual Hierarchy
+### 🎨 Vivid Folder Colors & Visual Hierarchy
 
-* **Automatic Folder Coloring:** Assign distinct colors to top-level and nested folders using three modes:
-* *Cycle:* Rotates sequentially through your active color palette.
-* *Hierarchy Level:* Colors folders based on their nesting depth, keeping full palette colors vibrant across every level.
-* *Adaptive Heatmap:* Colors items dynamically based on file age.
-
-
-* **Custom Heatmap Age Limits:** Set your own age bands (in days) for Heatmap mode instead of relying on defaults, backed by synchronized table columns and fast binary search ($O(\log K)$).
-* **Curated & Custom Palettes:** Choose from built-in themes (Tailwind UI, Tailwind UI Dark, Cyberpunk, Nord, Pastel) or build your own using an interactive table with live text/icon previews, drag-and-drop reordering, and one-click deletion.
-* **Auto Contrast Engine:** Automatically calculates readable, WCAG-compliant text and icon colors against any Obsidian theme using custom shift steps and snap tolerances—complete with per-color checkboxes so you can mix auto-contrast with hand-picked colors.
-* **Minimalist & Icon-Only Modes:**
-* *Subfolder Inheritance:* Force child folders to match their parent folder's color.
-* *Outline Only Mode:* Remove background tints while keeping bright connecting lines.
-* *Icon-Only & Files-Only Modes:* Color only the icons and collapse arrows (or only file text) while keeping folder icons and collapse chevrons fully colored with their palette colors.
-
-
-* **Visual Wayfinding & Rainbow Text:** Highlight your path to the active note with glowing connector lines, or apply custom rainbow text gradients to standout items.
+* **Automatic Folder Coloring (3 Modes):** Automatically assign distinct colors to top-level and nested folders without manual setup:
+  * **Cycle:** Rotates sequentially through your active color palette.
+  * **Hierarchy Level:** Colors folders based on their nesting depth, keeping full palette colors vibrant across every level.
+  * **Adaptive Heatmap:** Colors items dynamically based on file age so you can spot recent vs. older notes at a glance.
+* **Custom Heatmap Age Limits:** Set your own age bands (in days) for Heatmap mode instead of relying on defaults, backed by synchronized table columns and fast binary search (`O(log K)`).
+* **Curated & Custom Palettes:** Choose from built-in themes (**Tailwind UI**, **Tailwind UI Dark**, **Cyberpunk**, **Nord**, **Pastel**) or build your own palette using an interactive table with live text/icon previews, drag-and-drop reordering, and one-click deletion.
+* **Auto Contrast Engine (WCAG-Compliant):** Automatically calculates readable, WCAG-compliant text and icon colors against any Obsidian light or dark theme using custom shift steps and snap tolerances—complete with per-color checkboxes so you can mix auto-contrast with hand-picked colors.
+* **Minimalist & Icon-Only Modes:** Customize how much color appears in your sidebar:
+  * **Subfolder Inheritance:** Force child folders to match their parent folder's color.
+  * **Outline Only Mode:** Remove background tints while keeping bright connecting lines.
+  * **Icon-Only & Files-Only Modes:** Color only the icons and collapse arrows (or only file text) while keeping folder icons and collapse chevrons fully colored with their palette colors.
+* **Visual Wayfinding & Rainbow Text:** Highlight your path to the active note with glowing connector lines, or apply custom rainbow text gradients to make standout items pop.
 
 ---
 
-### 🤖 Smart Icons & Custom Rules
+### 🤖 Smart Icons & No-Code Custom Rules
 
-* **Simple Custom Icon Rules:** Create custom rules using a clean grid builder with dropdowns for **Scope** (Folders, Files, or All—keeping folder icons isolated from nested notes), **Matching Mode**, **Lucide Icon Picker**, and **Priority Weight** (works seamlessly across all supported languages):
-* **Plain-English Matching Modes (No Regex Required):** Match names using **Contains** (e.g., `meeting` matches `Team Meeting Notes`), **Exact match** (`Inbox` matches only `Inbox`), **Starts with** (`Daily` matches `Daily 2026-11-08`), **Ends with** (`Template` matches `Meeting Template`), or **Regex** (with a built-in cheat sheet for patterns like dates `^\d{4}-\d{2}-\d{2}` or numbered folders `01 Projects`).
-
-
-* **Smart Auto-Icons & Overrides:** Automatically assigns relevant icons based on names (e.g., *Journal* → 📅, *Finance* → 💰, plus `.canvas` and `.excalidraw` support), while letting you pin manual icons to permanently override suggestions.
-* **Open & Closed Folder States:** Set different icons for expanded versus collapsed folders globally or per folder.
-* **Built-In, Animated & Custom Icon Packs:** Includes offline and downloadable libraries (Lucide, Simple Icons, Tabler, Line icons Animated, Meteocons Animated, Generative UI Animated, useAnimations, FontAwesome, Material, Bootstrap, Remix, Feather, Boxicons, Octicons, RPG Awesome, Emoji), supports custom packs via `.obsidian/icons`, and lets you drag-and-drop pack priority order.
-* **Standardized Alignment:** Every icon is automatically sized to an 18px baseline and vertically centered.
-
----
-
-### 📁 Per-Item Styling & Layout Controls
-
-* **Right-Click Style Menu:** Select **"Set Custom File Style"** on any file or folder to customize its color, icon, corner border-radius (via a range slider), and typography (bold, italic, custom text color, or rainbow gradient).
-* **One-Click Tree Inheritance:** Push a folder's custom style down to everything inside it with a single click.
-* **Organization Tools:**
-* *Section Dividers:* Group files using vertical dividers with custom line styles and glassmorphic popovers.
-* *Dynamic Item Counters:* Show recursive folder and file counts right next to folder names.
-* *Collapse Indicators & Exclusions:* Show or hide folder collapse arrows, and exclude utility folders (like `attachments` or `templates`) from styling.
-
-
+* **Simple Custom Icon Rules:** Create custom icon rules using a clean visual grid builder—no coding required. Configure dropdowns for:
+  * **Scope:** Choose **Folders**, **Files**, or **All** (keeping folder icons isolated from nested notes).
+  * **Matching Mode, Lucide Icon Picker & Priority Weight:** Works seamlessly across all supported languages.
+* **Plain-English Matching Modes (No Regex Required):** Match file and folder names using simple rules:
+  * **Contains:** e.g., `meeting` matches `Team Meeting Notes`
+  * **Exact match:** e.g., `Inbox` matches only `Inbox`
+  * **Starts with:** e.g., `Daily` matches `Daily 2026-11-08`
+  * **Ends with:** e.g., `Template` matches `Meeting Template`
+  * **Regex:** Optional advanced mode with a built-in cheat sheet for patterns like dates (`^\d{4}-\d{2}-\d{2}`) or numbered folders (`01 Projects`).
+* **Smart Auto-Icons & Manual Overrides:** Automatically assigns relevant icons based on names (e.g., *Journal* → 📅, *Finance* → 💰, plus `.canvas` and `.excalidraw` support), while letting you pin manual icons to permanently override suggestions.
+* **Open & Closed Folder States:** Set different icons for expanded versus collapsed folders globally or per individual folder.
+* **Built-In, Animated & Custom Icon Packs:** Includes offline and downloadable libraries (**Lucide**, **Simple Icons**, **Tabler**, **Line icons Animated**, **Meteocons Animated**, **Generative UI Animated**, **useAnimations**, **FontAwesome**, **Material**, **Bootstrap**, **Remix**, **Feather**, **Boxicons**, **Octicons**, **RPG Awesome**, **Emoji**), supports custom SVG packs via `.obsidian/icons`, and lets you drag-and-drop pack priority order.
+* **Standardized Alignment:** Every icon is automatically sized to an `18px` baseline and vertically centered for a crisp, uniform sidebar.
 
 ---
 
-### 🔗 Vault-Wide Sync & Ecosystem
+### 📁 Per-File & Per-Folder Custom Styling
 
-* **Tag Color Sync:** Tags in Reading Mode, Live Preview, and the Sidebar Tag Pane automatically match styled folder names (e.g., styling a "Work" folder styles `#Work` with luminous glow badges and pill counters) or custom tag rules (e.g., `garden/plant = #5ebd8e`).
+* **Right-Click Style Menu:** Right-click any file or folder and select **"Set Custom File Style"** to customize its color, icon, corner border-radius (via a range slider), and typography (bold, italic, custom text color, or rainbow gradient).
+* **One-Click Tree Inheritance:** Push a folder's custom style down to every subfolder and note inside it with a single click.
+* **Sidebar Organization Tools:**
+  * **Section Dividers:** Group files cleanly using vertical dividers with custom line styles and glassmorphic popovers.
+  * **Dynamic Item Counters:** Display recursive folder and file counts right next to folder names.
+  * **Collapse Indicators & Exclusions:** Show or hide folder collapse arrows, and exclude utility folders (like `attachments` or `templates`) from styling.
+
+---
+
+### 🔗 Vault-Wide Sync (Tags, Headings & Graph View)
+
+* **Tag Color Sync:** Tags in Reading Mode, Live Preview, and the Sidebar Tag Pane automatically match styled folder names (e.g., styling a `Work` folder styles `#Work` with luminous glow badges and pill counters) or custom tag rules (e.g., `garden/plant = #5ebd8e`).
 * **Outline & Heading Sync:** Sync your active color palette and glow highlights to the Outline Pane table of contents and in-note headings (`H1–H6`).
-* **Graph View Sync:** Automatically pushes folder colors into Obsidian's Graph View as color groups.
-* **Notebook Navigator Support:** Runs cleanly alongside the Notebook Navigator plugin without loading conflicts, and lets you customize row accent border widths, row spacing gaps, font weights, and corner radius.
+* **Graph View Sync:** Automatically pushes your folder colors into Obsidian's Graph View as color groups.
+* **Notebook Navigator Support:** Runs cleanly alongside the **Notebook Navigator** plugin without loading conflicts, and lets you customize row accent border widths, row spacing gaps, font weights, and corner radius.
 
 ---
 
-### 🕵️ Privacy, Speed & Reliability
+### 🕵️ Privacy Mode, Zero-Lag Speed & Compatibility
 
-* **Stealth & Privacy Controls:** Hide sensitive files or folders from the sidebar via the right-click menu, preview them semi-transparently with a blur effect using **Ghost Mode**, and lock privacy settings behind a password modal.
-* **Zero-DOM Performance Engine:** Built on `adoptedStyleSheets` with $O(1)$ lookups, 2,048-entry LRU caching, and safe ReDoS limits—delivering zero GPU lag and 60+ FPS scrolling even in 10,000+ note vaults.
+* **Stealth & Privacy Controls:** Hide sensitive files or folders from the file explorer via the right-click menu, preview them semi-transparently with a blur effect using **Ghost Mode**, and lock privacy settings behind a password modal.
+* **Zero-DOM Performance Engine:** Built on `adoptedStyleSheets` with `O(1)` lookups, 2,048-entry LRU caching, and safe ReDoS limits—delivering zero GPU lag and 60+ FPS scrolling even in 10,000+ note vaults.
 * **Theme-Friendly & Standards Compliant:** Uses standard CSS masks (`mask-image` and `-webkit-mask-*`) and exposes CSS variables (`--cf-color`, `--cf-subfolder-opacity`, `--cf-bg-alpha`, `--cf-has-custom-text`, `--cf-has-custom-icon`) so community themes can adapt automatically.
-* **Cross-Platform & Multilingual:** Works seamlessly on Windows, macOS, Linux, Android, and iOS, with full translations in 8 languages (English, German, Spanish, French, Japanese, Slovak, Simplified Chinese, Traditional Chinese).
+* **Cross-Platform & Multilingual:** Works seamlessly on **Windows**, **macOS**, **Linux**, **Android**, and **iOS**, with full translations in 8 languages (**English**, **German**, **Spanish**, **French**, **Japanese**, **Slovak**, **Simplified Chinese**, **Traditional Chinese**).
 * **100% Offline & Secure:** Zero data is ever sent over the network, and all SVG parsing and CSS selectors are sanitized for vault safety.
 
 ---
 
-## 🛠️ Installation
+## 🛠️ How to Install
 
 ### Via Obsidian Community Plugins (Official & Recommended)
 
@@ -110,7 +121,7 @@ Colorful Folders automatically applies curated color palettes, smart icons, and 
 
 ---
 
-## 💡 Pro Tip
+## 💡 Quick Start Pro Tip
 
 Access all styling configurations by navigating to **Settings > Colorful Folders**. Look for the large **"💡 Pro Tip"** banner at the top of the settings page to discover hidden tricks, including how to set up custom color overrides!
 
