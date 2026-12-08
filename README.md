@@ -20,13 +20,12 @@
 
 ---
 
-## 🚀 What's New in v5.1.0 — Animated Icon Packs & Baseline Expansion
+## 🚀 Latest Update: v5.1.2 — New Icon Packs & Baseline Expansion
 
 * **✨ New Animated & Featured Icon Packs:** Browse and download new icon libraries directly inside Obsidian via **Settings > Icon Settings**:
   * **Line icons (Animated):** 1,200+ smooth animated line SVGs (`line-md`).
   * **Meteocons (Animated):** 440+ dynamic animated weather and atmosphere SVG icons.
   * **Generative UI (Animated):** 1,160+ smooth animated UI icons.
-  * **useAnimations (Animated):** 300+ animated micro-interaction icons.
   * **Tabler, Simple Icons, Remix, Feather, Boxicons, FontAwesome, Octicons & RPG Awesome:** Thousands of high-quality vector icons for every note.
 * **🏆 Dynamic Pack Priority:** Drag and drop your installed icon packs to set their hierarchy so your favorite packs always take precedence.
 
