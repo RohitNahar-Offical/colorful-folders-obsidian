@@ -18,6 +18,10 @@
 * [Quick Start Pro Tip](#-quick-start-pro-tip)
 * [Developer Documentation](#-developer-documentation)
 
+<p align="center">
+  <img src="assets/showcase-styles.png" alt="Colorful Folders — Themes, Color Modes & Visual Styles Showcase" width="100%" />
+</p>
+
 ---
 
 ## 🚀 Latest Update: v5.1.2 — New Icon Packs & Baseline Expansion
