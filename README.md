@@ -141,4 +141,10 @@ Looking to understand the internal architecture, contribute features, or debug t
 
 ---
 
+## 🎨 More Plugins by Rohit Nahar
+
+* **[Callout Atelier](https://github.com/RohitNahar-Offical/callout-atelier)** ([Obsidian Community Store](https://community.obsidian.md/plugins/callout-atelier)) — Turn plain Obsidian callouts into custom styled cards, inline callout pills, gradients, neon glows, and multi-column note dashboards with a **no-code visual editor** and **one-click color themes** (no CSS required), ready-made note-taking presets, and full support for animated icons from Colorful Folders.
+
+---
+
 **Developed with ❤️ by [ROHIT-NAHAR](https://github.com/RohitNahar-Offical)**
