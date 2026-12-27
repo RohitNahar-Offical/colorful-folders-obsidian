@@ -1,7 +1,7 @@
 import * as obsidian from 'obsidian';
 import { requestUrl, Notice, TFolder, TFile } from 'obsidian';
 import { IColorfulFoldersPlugin, ColorfulFoldersSettings } from '../common/types';
-import { normalizePathKey } from '../common/utils';
+import { normalizePathKey, extractNormalizedTags } from '../common/utils';
 import { t } from '../lang/helpers';
 import { cleanSemanticTitle } from './embedingmodel';
 
@@ -79,22 +79,12 @@ export class AIIconClassifier {
                         childSamples: includeContext && childSamples.length > 0 ? childSamples : undefined
                     });
                 } else if (settings.aiIncludeFiles && file instanceof TFile) {
-                    const tags: string[] = [];
                     const frontmatter: Record<string, string> = {};
+                    let tags: string[] = [];
                     if (includeContext && this.plugin.app?.metadataCache) {
                         const cache = this.plugin.app.metadataCache.getFileCache(file);
-                        if (cache?.tags) {
-                            tags.push(...cache.tags.map(t => t.tag));
-                        }
+                        tags = extractNormalizedTags(cache);
                         if (cache?.frontmatter) {
-                            if (cache.frontmatter.tags) {
-                                const fmTags = Array.isArray(cache.frontmatter.tags)
-                                    ? cache.frontmatter.tags
-                                    : typeof cache.frontmatter.tags === 'string'
-                                        ? cache.frontmatter.tags.split(',')
-                                        : [];
-                                tags.push(...fmTags.map(t => String(t).trim()));
-                            }
                             for (const [k, v] of Object.entries(cache.frontmatter)) {
                                 if (['position', 'tags', 'cssclasses', 'cssClass'].includes(k)) continue;
                                 if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') {
@@ -138,7 +128,7 @@ export class AIIconClassifier {
 
                 // 2. Exclude items matching Custom User Rules (e.g. pattern = icon @ priority)
                 const customRule = this.plugin.iconManager.getAutoIconData(t.name, t.path, !t.isFolder);
-                if (customRule && (customRule.packSource === 'custom-rule' || customRule.isCustom)) {
+                if (customRule && customRule.packSource === 'custom-rule') {
                     return false; // User custom rule match — do NOT send to AI
                 }
 
@@ -501,7 +491,7 @@ export class AIIconClassifier {
 
                 // Priority 0: Explicit Custom User Rules ALWAYS take top priority over AI suggestions
                 const customRule = this.plugin.iconManager.getAutoIconData(item.name, item.path, !item.isFolder);
-                if (customRule && (customRule.packSource === 'custom-rule' || customRule.isCustom)) {
+                if (customRule && customRule.packSource === 'custom-rule') {
                     const customIcon = customRule.lucide || customRule.emoji;
                     if (customIcon) {
                         iconId = customIcon;

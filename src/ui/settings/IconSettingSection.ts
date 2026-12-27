@@ -3,6 +3,7 @@ import { SettingSection } from './SettingSection';
 import { t, TranslationKey } from '../../lang/helpers';
 import { IconPickerModal } from '../modals/IconPickerModal';
 import { DEFAULT_ICON_PACK_ORDER, FEATURED_ICON_PACKS } from '../../common/constants';
+import { AutoIconsTagMode } from '../../common/types';
 import { IconPackIndex } from '../../core/IconPackIndex';
 import { IconRuleSet } from '../../core/IconRuleSet';
 import { LRUCache } from '../../common/LRUCache';
@@ -315,6 +316,44 @@ export class IconSettingSection extends SettingSection {
                             await this.plugin.generateStyles();
                             new obsidian.Notice('🎲 Variety icons shuffled successfully!');
                         }));
+            }
+
+            const currentTagMode: AutoIconsTagMode = this.plugin.settings.autoIconsTagMode ?? 'off';
+            new obsidian.Setting(autoCard)
+                .setName(t("settings.auto_icons_tag_mode.name"))
+                .setDesc(t("settings.auto_icons_tag_mode.desc"))
+                .addDropdown(dropdown =>
+                    dropdown
+                        .addOption("off", t("settings.auto_icons_tag_mode.off"))
+                        .addOption("fallback", t("settings.auto_icons_tag_mode.fallback"))
+                        .addOption("override", t("settings.auto_icons_tag_mode.override"))
+                        .setValue(currentTagMode)
+                        .onChange(async (value) => {
+                            const nextMode: AutoIconsTagMode =
+                                value === "fallback" || value === "override" ? value : "off";
+                            this.plugin.settings.autoIconsTagMode = nextMode;
+                            this.plugin.iconManager?.invalidateAutoIconCache();
+                            this.plugin.animatedIconService?.invalidateCache();
+                            await this.plugin.saveSettings();
+                            this.refreshTab();
+                            await this.plugin.generateStyles();
+                        })
+                );
+
+            if (currentTagMode !== 'off') {
+                const warnEl = autoCard.createDiv({ cls: 'cf-tag-mode-warning' });
+                warnEl.setText(t("settings.auto_icons_tag_mode.duplicate_warning"));
+                warnEl.setCssStyles({
+                    fontSize: "0.82em",
+                    color: "var(--text-warning, var(--text-accent))",
+                    backgroundColor: "var(--background-secondary-alt)",
+                    borderLeft: "3px solid var(--text-warning, var(--interactive-accent))",
+                    borderRadius: "6px",
+                    padding: "8px 10px",
+                    marginTop: "-4px",
+                    marginBottom: "10px",
+                    lineHeight: "1.4"
+                });
             }
 
             new obsidian.Setting(autoCard)

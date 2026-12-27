@@ -42,6 +42,8 @@ export interface FolderStyle {
     iconSource?: 'ai' | 'ai-ollama' | 'ai-custom' | 'embedding' | 'manual' | 'auto' | (string & {});
 }
 
+export type AutoIconsTagMode = 'off' | 'fallback' | 'override';
+
 export interface ColorfulFoldersSettings {
     paletteLight: string;
     paletteDark: string;
@@ -79,6 +81,7 @@ export interface ColorfulFoldersSettings {
     glassmorphism: boolean;
 
     autoIcons: boolean;
+    autoIconsTagMode?: AutoIconsTagMode;
     iconPackPriorityOrder?: string[];
     autoIconVariety: boolean;
     varietySeed: number;

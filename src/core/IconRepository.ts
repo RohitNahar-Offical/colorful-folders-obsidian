@@ -1,11 +1,12 @@
 import * as obsidian from 'obsidian';
 import { IColorfulFoldersPlugin, AutoIconData } from '../common/types';
 import { AUTO_ICON_CATEGORIES, STOP_WORDS, GENERIC_SUFFIX_WORDS } from '../common/constants';
-import { hashString, stemWord, stripIconPrefix } from '../common/utils';
+import { hashString, stemWord, stripIconPrefix, applyVarietyRotation } from '../common/utils';
 import { IconPackIndex } from './IconPackIndex';
 import { LRUCache } from '../common/LRUCache';
 import { CategoryTrie } from './CategoryTrie';
 import { IconRuleSet } from './IconRuleSet';
+import { TagIconResolver } from './TagIconResolver';
 
 /** Pre-compiled static descriptor map for non-markdown file extensions (zero-allocation). */
 const EXTENSION_AUTO_ICONS: Record<string, AutoIconData> = {
@@ -55,10 +56,10 @@ export class IconRepository {
     /** Compiled custom rule engine (SRP: rule concern isolated to IconRuleSet). */
     private _ruleSet = new IconRuleSet();
     private _categoryTrie = new CategoryTrie();
+    private _tagIconResolver = new TagIconResolver();
     private _categoryTrieBuilt = false;
     private _customRulesKey: string = '';
-    private _lastVarietySeed: number = 0;
-    private _lastVarietyEnabled: boolean = true;
+    private _configSignature: string = '';
     private _normCache = new LRUCache<string, string>(1024);
     private _dataUriCache = new LRUCache<string, string>(1024);
     private _findPackIconCache = new LRUCache<string, string | null>(512);
@@ -69,8 +70,6 @@ export class IconRepository {
 
     constructor(plugin: IColorfulFoldersPlugin) {
         this.plugin = plugin;
-        this._lastVarietySeed = plugin.settings?.varietySeed ?? 0;
-        this._lastVarietyEnabled = plugin.settings?.autoIconVariety ?? true;
     }
 
     isValidIcon(id: string | null | undefined): boolean {
@@ -102,14 +101,16 @@ export class IconRepository {
     getAutoIconData(name: string, path?: string, isFile?: boolean): AutoIconData | null {
         if (!name) return null;
 
-        // Self-healing cache guard: if custom rules or variety settings changed in settings, clear stale cache immediately
+        // Self-healing cache guard: single packed signature covers rules, variety, and tag mode
         const currentRules = this.plugin.settings?.customIconRules || '';
         const currentSeed = this.plugin.settings?.varietySeed ?? 0;
         const currentVariety = this.plugin.settings?.autoIconVariety ?? true;
-        if (this._customRulesKey !== currentRules || this._lastVarietySeed !== currentSeed || this._lastVarietyEnabled !== currentVariety) {
+        const currentTagMode = this.plugin.settings?.autoIconsTagMode ?? 'off';
+        const signature = `${currentRules}|${currentSeed}|${currentVariety ? 1 : 0}|${currentTagMode}`;
+        if (this._configSignature !== signature) {
             this._autoIconResultCache.clear();
-            this._lastVarietySeed = currentSeed;
-            this._lastVarietyEnabled = currentVariety;
+            this._tagIconResolver.clearCache();
+            this._configSignature = signature;
         }
 
         // Cache key includes type prefix to prevent folder/file name collisions
@@ -125,16 +126,21 @@ export class IconRepository {
         return result;
     }
 
-    private _computeAutoIconData(name: string, path?: string, isFile?: boolean): AutoIconData | null {
-        // Tier 0 & Tier 0.5: Frontmatter & Tag Auto-Icon Resolution (only for Markdown files)
+    private _computeAutoIconData(name: string, path?: string, isFile?: boolean, suppressVariety = false): AutoIconData | null {
+        const settings = this.plugin.settings;
+        const tagMode = settings?.autoIconsTagMode ?? 'off';
+        const varietyEnabled = !suppressVariety && (settings?.autoIconVariety ?? true);
+        const varietySeed = settings?.varietySeed || 0;
+        let mdCache: obsidian.CachedMetadata | null = null;
+
+        // Tier 0: Explicit frontmatter icon (only for Markdown files). Tag metadata is read once and reused by TagIconResolver.
         if (path && path.endsWith('.md') && this.plugin.app?.vault && this.plugin.app?.metadataCache) {
             const file = this.plugin.app.vault.getAbstractFileByPath(path);
             if (file instanceof obsidian.TFile) {
-                const cache = this.plugin.app.metadataCache.getFileCache(file);
+                mdCache = this.plugin.app.metadataCache.getFileCache(file);
 
-                // Tier 0: Explicit frontmatter icon property (icon, iconId, emoji, icon-id)
-                if (cache?.frontmatter) {
-                    const fm = cache.frontmatter as Record<string, unknown>;
+                if (mdCache?.frontmatter) {
+                    const fm = mdCache.frontmatter as Record<string, unknown>;
                     const fmIcon = fm.icon || fm.iconId || fm.emoji || fm['icon-id'];
                     if (fmIcon && typeof fmIcon === 'string' && fmIcon.trim().length > 0) {
                         const cleanFmIcon = fmIcon.trim();
@@ -150,45 +156,21 @@ export class IconRepository {
                     }
                 }
 
-                // Tier 0.5: Tag-driven auto icon (strictly gated by user setting tagSyncEnabled)
-                if (this.plugin.settings.tagSyncEnabled) {
-                    const tags: string[] = [];
-                    if (cache?.frontmatter?.tags) {
-                        const rawTags = (cache.frontmatter as Record<string, unknown>).tags;
-                        const fmTags: string[] = Array.isArray(rawTags)
-                            ? rawTags.map(t => String(t))
-                            : typeof rawTags === 'string'
-                                ? rawTags.split(',').map(t => t.trim())
-                                : [];
-                        tags.push(...fmTags);
-                    }
-                    if (cache?.tags) {
-                        for (const tObj of cache.tags) {
-                            if (tObj.tag) tags.push(tObj.tag);
-                        }
-                    }
-
-                    if (tags.length > 0) {
-                        const uniqueTags = Array.from(new Set(tags.map(t => t.replace(/^#/, '').trim().toLowerCase()))).filter(t => t.length > 0);
-                        for (const tag of uniqueTags) {
-                            // Query auto-icon for tag name (without path to prevent infinite recursion)
-                            // isFile = undefined: tags apply to all types — do not let folder-scoped rules leak
-                            const tagIcon = this.getAutoIconData(tag, undefined, undefined);
-                            if (tagIcon) {
-                                return {
-                                    ...tagIcon,
-                                    tier: 0.5,
-                                    packSource: 'tag-sync'
-                                };
-                            }
-                        }
-                    }
+                // Tag Icon Mode: 'override' resolves tags before filename tiers (decoupled from Tag Color Sync)
+                if (tagMode === 'override' && mdCache) {
+                    const tagHit = this._tagIconResolver.resolve(
+                        mdCache,
+                        path || name,
+                        varietyEnabled,
+                        varietySeed,
+                        (tag) => this._computeAutoIconData(tag, undefined, undefined, true)
+                    );
+                    if (tagHit) return tagHit;
                 }
             }
         }
 
         const lName = name.toLowerCase();
-        const settings = this.plugin.settings;
         const currentKey = settings.customIconRules || '';
 
         // Recompile custom rules only if settings string actually changed
@@ -311,23 +293,7 @@ export class IconRepository {
                 if (cat.rex.test(ctx)) {
                     const tierVal: 2 | 3 = cat.isCustom ? 2 : 3;
                     const match = { ...cat, tier: tierVal, packSource: cat.isCustom ? 'custom-rule' : 'category-default' };
-                    if (settings.autoIconVariety) {
-                        const seed = settings.varietySeed || 0;
-                        const baseStr = path || name;
-                        const hashKey = seed !== 0 ? `${baseStr}#${seed}` : baseStr;
-                        const h = hashString(hashKey);
-                        if (match.emojis && match.emojis.length > 0) {
-                            const selectedEmoji = match.emojis[h % match.emojis.length];
-                            match.emoji = selectedEmoji;
-                            match.emojis = [selectedEmoji, ...match.emojis.filter(e => e !== selectedEmoji)];
-                        }
-                        if (match.lucides && match.lucides.length > 0) {
-                            const selectedLucide = match.lucides[h % match.lucides.length];
-                            match.lucide = selectedLucide;
-                            match.lucides = [selectedLucide, ...match.lucides.filter(l => l !== selectedLucide)];
-                        }
-                    }
-                    return match;
+                    return applyVarietyRotation(match, path || name, varietyEnabled, varietySeed);
                 }
             }
         }
@@ -388,6 +354,17 @@ export class IconRepository {
                 priority: 50,
                 packSource: fuzzyMatchedIconId.includes('-') ? fuzzyMatchedIconId.split('-')[0] : 'fuzzy-match'
             };
+        }
+
+        // Tag Icon Mode: 'fallback' uses note tags only when filename tiers did not match
+        if (tagMode === 'fallback' && mdCache) {
+            return this._tagIconResolver.resolve(
+                mdCache,
+                path || name,
+                varietyEnabled,
+                varietySeed,
+                (tag) => this._computeAutoIconData(tag, undefined, undefined, true)
+            );
         }
 
         return null;
@@ -598,6 +575,7 @@ export class IconRepository {
             }
         } else {
             this._autoIconResultCache.clear();
+            this._tagIconResolver.clearCache();
             this._ruleSet.clearCache();
         }
     }

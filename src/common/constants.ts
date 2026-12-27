@@ -100,6 +100,7 @@ export const DEFAULT_SETTINGS: ColorfulFoldersSettings = {
     glassmorphism: true,
 
     autoIcons: true,
+    autoIconsTagMode: 'off',
     iconPackPriorityOrder: ['custom', 'simple-icons', 'lucide', 'tabler', 'bootstrap', 'remix', 'font-awesome', 'material', 'feather', 'emoji'],
     autoIconVariety: true,
     varietySeed: 0,

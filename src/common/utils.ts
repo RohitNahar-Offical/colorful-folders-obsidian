@@ -1,4 +1,6 @@
+import type { CachedMetadata } from 'obsidian';
 import { LRUCache } from './LRUCache';
+import type { AutoIconData } from './types';
 
 const MAX_CACHE_SIZE = 1024;
 const rgbCache = new LRUCache<string, {r: number, g: number, b: number} | null>(MAX_CACHE_SIZE);
@@ -347,6 +349,64 @@ export async function hashPassword(password: string): Promise<string> {
         hash |= 0;
     }
     return `cf_${Math.abs(hash).toString(16)}`;
+}
+
+/** Extract unique, lowercase, '#'-stripped tags from Obsidian metadata cache. */
+export function extractNormalizedTags(cache?: CachedMetadata | null): string[] {
+    if (!cache) return [];
+    const seen = new Set<string>();
+    const out: string[] = [];
+
+    const pushTag = (raw: string) => {
+        const clean = raw.replace(/^#/, '').trim().toLowerCase();
+        if (clean && !seen.has(clean)) {
+            seen.add(clean);
+            out.push(clean);
+        }
+    };
+
+    const fmTags = cache.frontmatter?.tags as unknown;
+    if (Array.isArray(fmTags)) {
+        for (let i = 0; i < fmTags.length; i++) pushTag(String(fmTags[i]));
+    } else if (typeof fmTags === 'string') {
+        const parts = fmTags.split(',');
+        for (let i = 0; i < parts.length; i++) pushTag(parts[i]);
+    }
+
+    if (cache.tags) {
+        for (let i = 0; i < cache.tags.length; i++) {
+            const t = cache.tags[i]?.tag;
+            if (t) pushTag(t);
+        }
+    }
+    return out;
+}
+
+/** Deterministic O(1) pool rotation when autoIconVariety is enabled. */
+export function applyVarietyRotation(
+    base: AutoIconData,
+    itemKey: string,
+    enabled: boolean,
+    seed: number
+): AutoIconData {
+    if (!enabled) return base;
+    const hasEmojiPool = !!(base.emojis && base.emojis.length > 1);
+    const hasLucidePool = !!(base.lucides && base.lucides.length > 1);
+    if (!hasEmojiPool && !hasLucidePool) return base;
+
+    const h = hashString(seed !== 0 ? `${itemKey}#${seed}` : itemKey);
+    const rotated: AutoIconData = { ...base };
+    if (hasEmojiPool && base.emojis) {
+        const pick = base.emojis[h % base.emojis.length];
+        rotated.emoji = pick;
+        rotated.emojis = [pick, ...base.emojis.filter(e => e !== pick)];
+    }
+    if (hasLucidePool && base.lucides) {
+        const pick = base.lucides[h % base.lucides.length];
+        rotated.lucide = pick;
+        rotated.lucides = [pick, ...base.lucides.filter(l => l !== pick)];
+    }
+    return rotated;
 }
 
 

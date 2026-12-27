@@ -250,10 +250,10 @@ graph TD
    - Scans note frontmatter metadata via Obsidian's `metadataCache.getFileCache(file)`.
    - Highest automatic precedence: if an author defines `icon: lucide-book` in frontmatter, that icon is displayed instantly with zero regex or fuzzy queries.
 
-2. **Tier 0.5: Tag-Driven Auto-Icon (Priority 2200)**
-   - Strictly gated by user setting `tagSyncEnabled`.
-   - Inspects cached tags in note frontmatter and body.
-   - Matches resolved tags against custom tag rules (`tagSyncRules`) or auto-icon categories, returning the first tag with an assigned icon.
+2. **Tier 0.5: Tag Metadata Auto-Icon (`autoIconsTagMode`, decoupled from `tagSyncEnabled`)**
+   - Governed strictly by `autoIconsTagMode` (`'off' | 'fallback' | 'override'`, default `'off'`) under **Settings → Icons → Automation engine** — **never** by `tagSyncEnabled` (which strictly controls Tag Color Sync pills and Tag Pane styling).
+   - Handled by `TagIconResolver` (`src/core/TagIconResolver.ts`) with a 512-entry unrotated base-match LRU cache (`_tagBaseCache`), right-to-left nested tag evaluation, and path-salted `applyVarietyRotation()` reuse.
+   - In `'fallback'` mode, runs only after filename tiers (0.8 → 0.9 → 1 → 2/3 → 4) return no match. In `'override'` mode, runs immediately after Tier 0 frontmatter.
 
 3. **Tier 0.8: Custom User Rules Engine (`IconRuleSet.ts`) (User Priority 1–100, Default 100)**
    - Evaluates user-defined rules (`customIconRules`) configured in the Rule Builder settings.
