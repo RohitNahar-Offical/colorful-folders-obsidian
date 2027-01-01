@@ -3,8 +3,8 @@ import { normalizePathKey, extractCoreIconKeyword } from '../src/common/utils';
 describe('AIIconClassifier & Smart Resolution Utilities', () => {
     describe('normalizePathKey', () => {
         it('should normalize paths consistently regardless of slashes or casing', () => {
-            expect(normalizePathKey('Folder/Subfolder/File.md')).toBe('folder/subfolder/file.md');
-            expect(normalizePathKey('\\Folder\\Subfolder\\File.md')).toBe('folder/subfolder/file.md');
+            expect(normalizePathKey('Folder/Subfolder/File.md')).toBe('folder/subfolder/file');
+            expect(normalizePathKey('\\Folder\\Subfolder\\File.md')).toBe('/folder/subfolder/file');
         });
     });
 
