@@ -23,7 +23,19 @@ export class AIIconClassifier {
         }
     }
 
-    public async classifyVault(options?: { force?: boolean; onProgress?: (completed: number, total: number, pct: number) => void }): Promise<void> {
+    public get busy(): boolean {
+        return this.isClassifying;
+    }
+
+    public suggestIcon(file: TFile | TFolder): Promise<void> {
+        return this.classify({ force: true }, file);
+    }
+
+    public classifyVault(options?: { force?: boolean; onProgress?: (completed: number, total: number, pct: number) => void }): Promise<void> {
+        return this.classify(options);
+    }
+
+    private async classify(options?: { force?: boolean; onProgress?: (completed: number, total: number, pct: number) => void }, single?: TFile | TFolder): Promise<void> {
         if (this.isClassifying) {
             new Notice(t("notice.ai_already_running"));
             return;
@@ -38,7 +50,7 @@ export class AIIconClassifier {
 
         try {
             // 1. Gather all vault folders and (optionally) markdown files with rich context
-            const allFiles = this.plugin.app.vault.getAllLoadedFiles();
+            const allFiles = single ? [single] : this.plugin.app.vault.getAllLoadedFiles();
             const rawTargets: {
                 fileObj: TFolder | TFile;
                 path: string;
@@ -78,7 +90,7 @@ export class AIIconClassifier {
                         pathHierarchy,
                         childSamples: includeContext && childSamples.length > 0 ? childSamples : undefined
                     });
-                } else if (settings.aiIncludeFiles && file instanceof TFile) {
+                } else if ((single || settings.aiIncludeFiles) && file instanceof TFile) {
                     const frontmatter: Record<string, string> = {};
                     let tags: string[] = [];
                     if (includeContext && this.plugin.app?.metadataCache) {
@@ -300,7 +312,7 @@ export class AIIconClassifier {
                         if (!conceptVal) continue;
                         const cleanKey = key.trim();
                         const normKey = cleanKey.toLowerCase();
-                        if (RESERVED_KEYS.has(normKey)) {
+                        if (RESERVED_KEYS.has(normKey) && single?.path !== cleanKey) {
                             continue; // Silent drop of metadata key hallucinations
                         }
 
@@ -423,7 +435,7 @@ export class AIIconClassifier {
                             if (winningTier > 1) {
                                 console.debug(`Colorful Folders AI: "${targetItem.path}" resolved to "${matchedIcon}" via Candidate Tier ${winningTier} fallback.`);
                             }
-                        } else {
+                        } else if (!single) {
                             // Layer 4: Fallback to Native Auto-Icon System or Vector Embedding Engine
                             const autoIcon = this.plugin.iconManager.getAutoIconData(targetItem.name, targetItem.path, !targetItem.isFolder);
                             const fallbackIcon = autoIcon?.lucide || autoIcon?.emoji;
@@ -439,6 +451,7 @@ export class AIIconClassifier {
                         }
                     }
                 } catch (err) {
+                    if (single) throw err;
                     const msg = (err as Error)?.message || String(err);
                     console.error(`Colorful Folders AI: Batch ${currentBatch} classification failed`, err as Error);
                     new Notice(t("notice.ai_error_prefix", { msg }), 6000);
@@ -480,6 +493,14 @@ export class AIIconClassifier {
                 return;
             }
 
+            if (single && (single.path !== unassignedTargets[0].path ||
+                this.plugin.app.vault.getAbstractFileByPath(single.path) !== single ||
+                !conceptMap.has(single.path))) {
+                notice.setMessage(t("notice.ai_no_suggestion"));
+                window.setTimeout(() => notice.hide(), 5000);
+                return;
+            }
+
             // Directly assign the icon returned by the AI for each vault item
             let assignedCount = 0;
             const assignedSummary: Record<string, string> = {};
@@ -490,7 +511,7 @@ export class AIIconClassifier {
                 let iconId = conceptMap.get(item.path) || conceptMap.get(normPath) || conceptMap.get(normName) || conceptMap.get(item.name) || "";
 
                 // Priority 0: Explicit Custom User Rules ALWAYS take top priority over AI suggestions
-                const customRule = this.plugin.iconManager.getAutoIconData(item.name, item.path, !item.isFolder);
+                const customRule = single ? undefined : this.plugin.iconManager.getAutoIconData(item.name, item.path, !item.isFolder);
                 if (customRule && customRule.packSource === 'custom-rule') {
                     const customIcon = customRule.lucide || customRule.emoji;
                     if (customIcon) {
@@ -539,7 +560,9 @@ export class AIIconClassifier {
             const modelLabel = settings.aiProvider === 'ollama'
                 ? settings.aiModelName || 'qwen2.5:1.5b'
                 : settings.aiModelName || 'local-model';
-            notice.setMessage(`Colorful Folders AI: Successfully assigned icons to ${assignedCount} vault items via ${modelLabel}! ✨`);
+            notice.setMessage(single
+                ? t("notice.ai_suggested", { path: single.path, icon: assignedSummary[single.path] })
+                : `Colorful Folders AI: Successfully assigned icons to ${assignedCount} vault items via ${modelLabel}! ✨`);
             window.setTimeout(() => notice.hide(), 4000);
         } catch (e) {
             console.error("Colorful Folders AI Classification Error:", e as Error);

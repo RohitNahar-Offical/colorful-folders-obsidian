@@ -6,6 +6,14 @@ import { DividerModal } from './modals/DividerModal';
 
 export class MenuHelper {
     static addContextMenuItems(menu: obsidian.Menu, file: obsidian.TAbstractFile, plugin: IColorfulFoldersPlugin) {
+        if (file instanceof obsidian.TFile || (file instanceof obsidian.TFolder && !file.isRoot())) {
+            menu.addItem(item => item
+                .setTitle(t("menu.ai_suggest"))
+                .setIcon('sparkles')
+                .setDisabled(plugin.aiIconClassifier.busy)
+                .onClick(() => plugin.aiIconClassifier.suggestIcon(file)));
+        }
+
         // ── Step 1: Divider Management ────
         const style = plugin.settings.customFolderColors[file.path];
 
