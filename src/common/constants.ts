@@ -173,6 +173,7 @@ export const DEFAULT_SETTINGS: ColorfulFoldersSettings = {
     aiOllamaEndpoint: "http://localhost:11434",
     aiModelName: "qwen2.5:1.5b",
     aiIncludeFiles: false,
+    aiSkipUnchanged: true,
     aiIncludeContentContext: true,
     aiKeyConfirmed: false,
     embeddingEngine: "builtin",

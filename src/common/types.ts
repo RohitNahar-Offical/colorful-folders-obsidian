@@ -156,6 +156,7 @@ export interface ColorfulFoldersSettings {
     aiOllamaEndpoint: string;
     aiModelName: string;
     aiIncludeFiles?: boolean;
+    aiSkipUnchanged?: boolean;
     aiIncludeContentContext?: boolean;
     aiKeyConfirmed?: boolean;
 

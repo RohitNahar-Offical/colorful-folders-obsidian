@@ -4,6 +4,7 @@ import { IColorfulFoldersPlugin, ColorfulFoldersSettings } from '../common/types
 import { normalizePathKey, extractNormalizedTags } from '../common/utils';
 import { t } from '../lang/helpers';
 import { cleanSemanticTitle } from './embedingmodel';
+import { aiHash, aiSource, canReuseIcon } from './aiCache';
 
 export class AIIconClassifier {
     private isClassifying = false;
@@ -47,6 +48,7 @@ export class AIIconClassifier {
                 parentFolder: string;
                 pathHierarchy: string[];
                 childSamples?: string[];
+                contentSnippet?: string;
                 tags?: string[];
                 frontmatter?: Record<string, string>;
             }[] = [];
@@ -114,7 +116,7 @@ export class AIIconClassifier {
             }
 
             // Filter out items that have custom assigned icons or match custom user rules (unless force is true)
-            const unassignedTargets = rawTargets.filter(t => {
+            let unassignedTargets = rawTargets.filter(t => {
                 if (options?.force) return true;
 
                 // 1. Exclude items with manually assigned custom icons
@@ -174,6 +176,14 @@ export class AIIconClassifier {
                         }
                     }));
                 }
+            }
+
+            unassignedTargets = unassignedTargets.filter(item =>
+                !canReuseIcon(item, settings.customFolderColors[item.path], settings, options?.force));
+            if (!unassignedTargets.length) {
+                notice.setMessage(t("notice.ai_unchanged"));
+                window.setTimeout(() => notice.hide(), 3000);
+                return;
             }
 
             // Construct system prompt ONCE for all batches
@@ -506,12 +516,9 @@ export class AIIconClassifier {
                     }
                 }
 
-                const itemSnippet = 'contentSnippet' in item && typeof item.contentSnippet === 'string' ? item.contentSnippet : '';
                 if (iconId) {
-                    const itemHash = `${item.path}:${itemSnippet}:${(item.tags || []).join(',')}`;
-                    const modelLabel = settings.aiProvider === 'ollama'
-                        ? `ai-ollama:${settings.aiModelName || 'qwen2.5:1.5b'}`
-                        : `ai-custom:${settings.aiModelName || 'local-model'}`;
+                    const itemHash = aiHash(item);
+                    const modelLabel = aiSource(settings);
                     if (!settings.customFolderColors) settings.customFolderColors = {};
                     const existing = settings.customFolderColors[item.path];
                     if (typeof existing === 'object' && existing) {

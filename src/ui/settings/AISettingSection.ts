@@ -158,6 +158,16 @@ export class AISettingSection extends SettingSection {
                 })
             );
 
+        new obsidian.Setting(aiCard)
+            .setName(t("settings.ai.skip.name"))
+            .setDesc(t("settings.ai.skip.desc"))
+            .addToggle(toggle => toggle
+                .setValue(this.plugin.settings.aiSkipUnchanged !== false)
+                .onChange(async value => {
+                    this.plugin.settings.aiSkipUnchanged = value;
+                    await this.plugin.saveSettings();
+                }));
+
         // Token Usage Info Box
         const tokenUsageDiv = aiCard.createDiv();
         tokenUsageDiv.setCssStyles({
