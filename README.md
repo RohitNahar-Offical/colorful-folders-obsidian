@@ -7,7 +7,7 @@
 **Colorful Folders** is a lightweight, zero-lag Obsidian plugin that automatically applies curated color palettes, animated and static icons, and visual hierarchy to your vault. Whether you want a clean, minimalist workspace or a neon cyberpunk look, this plugin makes finding your notes intuitive and your workspace effortless to scan.
 
 ### 📑 Quick Navigation
-* [What's New in v5.1.0](#-whats-new-in-v510--animated-icon-packs--baseline-expansion)
+* [Latest Update: v5.1.4](#-latest-update-v514--upgraded-embedding-model--smarter-ai-icons)
 * [Core Features](#-core-features)
   * [Vivid Folder Colors & Visual Hierarchy](#-vivid-folder-colors--visual-hierarchy)
   * [Smart Icons & No-Code Custom Rules](#-smart-icons--no-code-custom-rules)
@@ -24,14 +24,11 @@
 
 ---
 
-## 🚀 Latest Update: v5.1.2 — New Icon Packs & Baseline Expansion
+## 🚀 Latest Update: v5.1.4 — Upgraded Embedding Model & Smarter AI Icons
 
-* **✨ New Animated & Featured Icon Packs:** Browse and download new icon libraries directly inside Obsidian via **Settings > Icon Settings**:
-  * **Line icons (Animated):** 1,200+ smooth animated line SVGs (`line-md`).
-  * **Meteocons (Animated):** 440+ dynamic animated weather and atmosphere SVG icons.
-  * **Generative UI (Animated):** 1,160+ smooth animated UI icons.
-  * **Tabler, Simple Icons, Remix, Feather, Boxicons, FontAwesome, Octicons & RPG Awesome:** Thousands of high-quality vector icons for every note.
-* **🏆 Dynamic Pack Priority:** Drag and drop your installed icon packs to set their hierarchy so your favorite packs always take precedence.
+* **🧠 Upgraded Embedding Model:** Smarter icon matching right out of the box for everyday notes and folders (like `Taxes`, `Contracts`, and `StandupNotes`), plus better separation of closely related topics when using a local AI model (such as Ollama).
+* **📄 Richer Note Context & Cleaner Titles:** Uses folder location, tags, frontmatter, and short previews for more accurate guesses—while ignoring leading emojis and date IDs (like `20270102-note`), preserving non-English titles, and falling back safely when unsure.
+* **⚡ Faster, Lighter Scans:** Cached results refresh automatically when you switch models or settings, with no extra bloat in your saved settings.
 
 ---
 
@@ -66,8 +63,10 @@
   * **Ends with:** e.g., `Template` matches `Meeting Template`
   * **Regex:** Optional advanced mode with a built-in cheat sheet for patterns like dates (`^\d{4}-\d{2}-\d{2}`) or numbered folders (`01 Projects`).
 * **Smart Auto-Icons & Manual Overrides:** Automatically assigns relevant icons based on names (e.g., *Journal* → 📅, *Finance* → 💰, plus `.canvas` and `.excalidraw` support), while letting you pin manual icons to permanently override suggestions.
+* **Single-Item AI Icon Suggestion:** Right-click any note or folder and pick **AI: suggest icon**, or run **AI: suggest icon for active file** from the Command Palette—it updates only that item's icon while keeping its color.
 * **Open & Closed Folder States:** Set different icons for expanded versus collapsed folders globally or per individual folder.
-* **Built-In, Animated & Custom Icon Packs:** Includes offline and downloadable libraries (**Lucide**, **Simple Icons**, **Tabler**, **Line icons Animated**, **Meteocons Animated**, **Generative UI Animated**, **useAnimations**, **FontAwesome**, **Material**, **Bootstrap**, **Remix**, **Feather**, **Boxicons**, **Octicons**, **RPG Awesome**, **Emoji**), supports custom SVG packs via `.obsidian/icons`, and lets you drag-and-drop pack priority order.
+* **Built-In, Animated & Custom Icon Packs:** Browse and download libraries directly inside **Settings > Icon Settings**—including **Line icons (Animated)**, **Meteocons (Animated)**, **Generative UI (Animated)**, **useAnimations**, **Lucide**, **Simple Icons**, **Tabler**, **FontAwesome**, **Material**, **Bootstrap**, **Remix**, **Feather**, **Boxicons**, **Octicons**, **RPG Awesome**, and **Emoji**, plus custom SVG packs via `.obsidian/icons`.
+* **Dynamic Pack Priority:** Drag and drop your installed icon packs to set their priority order so your favorites always take precedence.
 * **Standardized Alignment:** Every icon is automatically sized to an `18px` baseline and vertically centered for a crisp, uniform sidebar.
 
 ---
