@@ -7,6 +7,7 @@ import fr from './locale/fr';
 import de from './locale/de';
 import ja from './locale/ja';
 import sk from './locale/sk';
+import ru from './locale/ru';
 
 export type TranslationKey = keyof typeof en;
 export type LocaleDictionary = Record<TranslationKey, string>;
@@ -22,6 +23,7 @@ const localeMap: Record<string, Partial<LocaleDictionary>> = {
     de,
     ja,
     sk,
+    ru,
 };
 
 let cachedLang: string | null = null;

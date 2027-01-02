@@ -4,6 +4,7 @@ import { IColorfulFoldersPlugin, ColorfulFoldersSettings } from '../common/types
 import { normalizePathKey, extractNormalizedTags } from '../common/utils';
 import { t } from '../lang/helpers';
 import { cleanSemanticTitle } from './embedingmodel';
+import { aiHash, aiSource, canReuseIcon, canSkipFileRead } from './aiCache';
 
 export class AIIconClassifier {
     private isClassifying = false;
@@ -23,10 +24,31 @@ export class AIIconClassifier {
         }
     }
 
-    public async classifyVault(options?: { force?: boolean; onProgress?: (completed: number, total: number, pct: number) => void }): Promise<void> {
+    public get busy(): boolean {
+        return this.isClassifying;
+    }
+
+    public suggestIcon(file: TFile | TFolder): Promise<void> {
+        return this.classify({ force: true }, file);
+    }
+
+    public classifyVault(options?: { force?: boolean; onProgress?: (completed: number, total: number, pct: number) => void }): Promise<void> {
+        return this.classify(options);
+    }
+
+    private async classify(options?: { force?: boolean; onProgress?: (completed: number, total: number, pct: number) => void }, single?: TFile | TFolder): Promise<void> {
         if (this.isClassifying) {
             new Notice(t("notice.ai_already_running"));
             return;
+        }
+
+        // Pre-flight check: avoid starting an HTTP request if target was renamed/deleted or is hidden
+        if (single) {
+            if (single.path.startsWith('.') || single.path.includes('/.') ||
+                this.plugin.app.vault.getAbstractFileByPath(single.path) !== single) {
+                new Notice(t("notice.ai_no_suggestion"));
+                return;
+            }
         }
 
         this.cancelRequested = false;
@@ -38,7 +60,7 @@ export class AIIconClassifier {
 
         try {
             // 1. Gather all vault folders and (optionally) markdown files with rich context
-            const allFiles = this.plugin.app.vault.getAllLoadedFiles();
+            const allFiles = single ? [single] : this.plugin.app.vault.getAllLoadedFiles();
             const rawTargets: {
                 fileObj: TFolder | TFile;
                 path: string;
@@ -47,6 +69,7 @@ export class AIIconClassifier {
                 parentFolder: string;
                 pathHierarchy: string[];
                 childSamples?: string[];
+                contentSnippet?: string;
                 tags?: string[];
                 frontmatter?: Record<string, string>;
             }[] = [];
@@ -78,7 +101,7 @@ export class AIIconClassifier {
                         pathHierarchy,
                         childSamples: includeContext && childSamples.length > 0 ? childSamples : undefined
                     });
-                } else if (settings.aiIncludeFiles && file instanceof TFile) {
+                } else if ((single || settings.aiIncludeFiles) && file instanceof TFile) {
                     const frontmatter: Record<string, string> = {};
                     let tags: string[] = [];
                     if (includeContext && this.plugin.app?.metadataCache) {
@@ -114,7 +137,7 @@ export class AIIconClassifier {
             }
 
             // Filter out items that have custom assigned icons or match custom user rules (unless force is true)
-            const unassignedTargets = rawTargets.filter(t => {
+            let unassignedTargets = rawTargets.filter(t => {
                 if (options?.force) return true;
 
                 // 1. Exclude items with manually assigned custom icons
@@ -139,6 +162,23 @@ export class AIIconClassifier {
                 notice.setMessage("Colorful Folders AI: All items already have custom icons assigned!");
                 window.setTimeout(() => notice.hide(), 3000);
                 return;
+            }
+
+            // Zero-disk-read fast path: filter unchanged folders and unchanged-mtime files BEFORE reading any file content
+            if (!single && settings.aiSkipUnchanged !== false && !options?.force) {
+                unassignedTargets = unassignedTargets.filter(item => {
+                    const stored = settings.customFolderColors[item.path];
+                    if (item.isFolder) {
+                        return !canReuseIcon(item, stored, settings, options?.force);
+                    }
+                    const mtime = item.fileObj instanceof TFile ? item.fileObj.stat?.mtime : undefined;
+                    return !canSkipFileRead(mtime, stored, settings, options?.force);
+                });
+                if (unassignedTargets.length === 0) {
+                    notice.setMessage(t("notice.ai_unchanged"));
+                    window.setTimeout(() => notice.hide(), 3000);
+                    return;
+                }
             }
 
             notice.setMessage(`Colorful Folders AI: Preparing ${unassignedTargets.length} vault items...`);
@@ -173,6 +213,18 @@ export class AIIconClassifier {
                             // ignore read error
                         }
                     }));
+                }
+            }
+
+            // Skip unchanged items when incremental reuse is enabled (never skips explicit single or force runs)
+            if (!single) {
+                unassignedTargets = unassignedTargets.filter(item =>
+                    !canReuseIcon(item, settings.customFolderColors[item.path], settings, options?.force)
+                );
+                if (unassignedTargets.length === 0) {
+                    notice.setMessage(t("notice.ai_unchanged"));
+                    window.setTimeout(() => notice.hide(), 3000);
+                    return;
                 }
             }
 
@@ -300,7 +352,7 @@ export class AIIconClassifier {
                         if (!conceptVal) continue;
                         const cleanKey = key.trim();
                         const normKey = cleanKey.toLowerCase();
-                        if (RESERVED_KEYS.has(normKey)) {
+                        if (RESERVED_KEYS.has(normKey) && single?.path !== cleanKey) {
                             continue; // Silent drop of metadata key hallucinations
                         }
 
@@ -423,7 +475,7 @@ export class AIIconClassifier {
                             if (winningTier > 1) {
                                 console.debug(`Colorful Folders AI: "${targetItem.path}" resolved to "${matchedIcon}" via Candidate Tier ${winningTier} fallback.`);
                             }
-                        } else {
+                        } else if (!single) {
                             // Layer 4: Fallback to Native Auto-Icon System or Vector Embedding Engine
                             const autoIcon = this.plugin.iconManager.getAutoIconData(targetItem.name, targetItem.path, !targetItem.isFolder);
                             const fallbackIcon = autoIcon?.lucide || autoIcon?.emoji;
@@ -439,6 +491,7 @@ export class AIIconClassifier {
                         }
                     }
                 } catch (err) {
+                    if (single) throw err;
                     const msg = (err as Error)?.message || String(err);
                     console.error(`Colorful Folders AI: Batch ${currentBatch} classification failed`, err as Error);
                     new Notice(t("notice.ai_error_prefix", { msg }), 6000);
@@ -480,6 +533,14 @@ export class AIIconClassifier {
                 return;
             }
 
+            if (single && (single.path !== unassignedTargets[0].path ||
+                this.plugin.app.vault.getAbstractFileByPath(single.path) !== single ||
+                !conceptMap.has(single.path))) {
+                notice.setMessage(t("notice.ai_no_suggestion"));
+                window.setTimeout(() => notice.hide(), 5000);
+                return;
+            }
+
             // Directly assign the icon returned by the AI for each vault item
             let assignedCount = 0;
             const assignedSummary: Record<string, string> = {};
@@ -489,8 +550,8 @@ export class AIIconClassifier {
                 const normPath = normalizeKey(item.path);
                 let iconId = conceptMap.get(item.path) || conceptMap.get(normPath) || conceptMap.get(normName) || conceptMap.get(item.name) || "";
 
-                // Priority 0: Explicit Custom User Rules ALWAYS take top priority over AI suggestions
-                const customRule = this.plugin.iconManager.getAutoIconData(item.name, item.path, !item.isFolder);
+                // Priority 0: Explicit Custom User Rules ALWAYS take top priority over AI suggestions (skipped for explicit single request)
+                const customRule = single ? undefined : this.plugin.iconManager.getAutoIconData(item.name, item.path, !item.isFolder);
                 if (customRule && customRule.packSource === 'custom-rule') {
                     const customIcon = customRule.lucide || customRule.emoji;
                     if (customIcon) {
@@ -506,22 +567,21 @@ export class AIIconClassifier {
                     }
                 }
 
-                const itemSnippet = 'contentSnippet' in item && typeof item.contentSnippet === 'string' ? item.contentSnippet : '';
                 if (iconId) {
-                    const itemHash = `${item.path}:${itemSnippet}:${(item.tags || []).join(',')}`;
-                    const modelLabel = settings.aiProvider === 'ollama'
-                        ? `ai-ollama:${settings.aiModelName || 'qwen2.5:1.5b'}`
-                        : `ai-custom:${settings.aiModelName || 'local-model'}`;
+                    const itemHash = aiHash(item);
+                    const itemMtime = item.fileObj instanceof TFile ? item.fileObj.stat?.mtime : undefined;
+                    const modelLabel = aiSource(settings);
                     if (!settings.customFolderColors) settings.customFolderColors = {};
                     const existing = settings.customFolderColors[item.path];
                     if (typeof existing === 'object' && existing) {
                         existing.iconId = iconId;
                         existing.aiHash = itemHash;
+                        existing.aiMtime = itemMtime;
                         existing.iconSource = modelLabel;
                     } else if (typeof existing === 'string') {
-                        settings.customFolderColors[item.path] = { hex: existing, iconId, aiHash: itemHash, iconSource: modelLabel };
+                        settings.customFolderColors[item.path] = { hex: existing, iconId, aiHash: itemHash, aiMtime: itemMtime, iconSource: modelLabel };
                     } else {
-                        settings.customFolderColors[item.path] = { iconId, aiHash: itemHash, iconSource: modelLabel };
+                        settings.customFolderColors[item.path] = { iconId, aiHash: itemHash, aiMtime: itemMtime, iconSource: modelLabel };
                     }
                     assignedSummary[item.path] = iconId;
                     assignedCount++;
@@ -539,7 +599,11 @@ export class AIIconClassifier {
             const modelLabel = settings.aiProvider === 'ollama'
                 ? settings.aiModelName || 'qwen2.5:1.5b'
                 : settings.aiModelName || 'local-model';
-            notice.setMessage(`Colorful Folders AI: Successfully assigned icons to ${assignedCount} vault items via ${modelLabel}! ✨`);
+            notice.setMessage(single
+                ? t("notice.ai_suggested", { path: single.path, icon: assignedSummary[single.path] })
+                : assignedCount > 0
+                    ? `Colorful Folders AI: Successfully assigned icons to ${assignedCount} vault items via ${modelLabel}! ✨`
+                    : `Colorful Folders AI: No icons were assigned via ${modelLabel}. Check endpoint settings or logs.`);
             window.setTimeout(() => notice.hide(), 4000);
         } catch (e) {
             console.error("Colorful Folders AI Classification Error:", e as Error);
@@ -745,13 +809,18 @@ Correct Output:
             throw new Error("Please enter a valid Local Custom AI Endpoint URL in Settings -> Icon management -> AI Settings.");
         }
 
-        const url = settings.aiCustomEndpoint.trim();
+        let url = settings.aiCustomEndpoint.trim();
 
-        // Validate custom endpoint URL scheme
+        // Validate custom endpoint URL scheme and auto-append /chat/completions when only /v1 base is given
         try {
             const endpointUrl = new URL(url);
             if (endpointUrl.protocol !== 'https:' && endpointUrl.hostname !== 'localhost' && !endpointUrl.hostname.endsWith('.localhost') && !endpointUrl.hostname.startsWith('127.')) {
                 throw new Error("Custom local AI endpoint must use HTTPS or localhost/127.0.0.1.");
+            }
+            const cleanPath = endpointUrl.pathname.replace(/\/+$/, '');
+            if (cleanPath === '/v1') {
+                endpointUrl.pathname = '/v1/chat/completions';
+                url = endpointUrl.toString();
             }
         } catch (e) {
             if (e instanceof Error && e.message.includes("Custom local AI endpoint")) throw e;

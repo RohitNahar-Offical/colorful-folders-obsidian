@@ -95,6 +95,7 @@ Representing the `data.json` structure. Defined in `src/common/types.ts`.
 | `aiCustomEndpoint` | `string` | Custom OpenAI-compatible API endpoint URL. |
 | `aiKeyConfirmed` | `boolean` | Privacy confirmation modal consent flag. |
 | `aiIncludeFiles` | `boolean` | Enables AI classification for `.md` note files in addition to folders. |
+| `aiSkipUnchanged` | `boolean` | Defaults to `true`. Reuses AI icons when provider, model, and `aiMtime` / `aiHash` match. |
 | `aiIncludeContentContext` | `boolean` | When true, AI reads file content snippets, tags, and frontmatter for richer context. |
 | **Vector Embedding Engine** | | |
 | `embeddingEngine` | `'builtin' \| 'custom'` | `"builtin"` (zero-dependency local vector model) or `"custom"` (Ollama / local API). |
@@ -173,7 +174,8 @@ interface FolderStyle {
     dividerLinePaddingLeft?: number; // Asymmetrical padding between line and text (Left)
     dividerLinePaddingRight?: number;// Asymmetrical padding between line and text (Right)
     isHidden?: boolean;              // Stealth Mode privacy hide toggle
-    aiHash?: string;                 // Content hash used by AI auto-assign change detection
+    aiHash?: string;                 // Compact FNV-1a hash (`h:<hex>`) of path:snippet:tags (legacy raw format also accepted)
+    aiMtime?: number;                // Last-classified file stat.mtime for zero-disk-read incremental skips
     iconSource?: 'ai' | 'ai-ollama' | 'ai-custom' | 'embedding' | 'manual' | 'auto' | (string & {});
 }
 ```

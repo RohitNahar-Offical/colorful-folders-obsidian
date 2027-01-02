@@ -59,6 +59,8 @@ export class IconRepository {
     private _tagIconResolver = new TagIconResolver();
     private _categoryTrieBuilt = false;
     private _customRulesKey: string = '';
+    private _lastVarietySeed: number = 0;
+    private _lastVarietyEnabled: boolean = true;
     private _configSignature: string = '';
     private _normCache = new LRUCache<string, string>(1024);
     private _dataUriCache = new LRUCache<string, string>(1024);
@@ -131,6 +133,11 @@ export class IconRepository {
         const tagMode = settings?.autoIconsTagMode ?? 'off';
         const varietyEnabled = !suppressVariety && (settings?.autoIconVariety ?? true);
         const varietySeed = settings?.varietySeed || 0;
+        if (this._lastVarietySeed !== varietySeed || this._lastVarietyEnabled !== varietyEnabled) {
+            this._lastVarietySeed = varietySeed;
+            this._lastVarietyEnabled = varietyEnabled;
+            this._autoIconResultCache.clear();
+        }
         let mdCache: obsidian.CachedMetadata | null = null;
 
         // Tier 0: Explicit frontmatter icon (only for Markdown files). Tag metadata is read once and reused by TagIconResolver.

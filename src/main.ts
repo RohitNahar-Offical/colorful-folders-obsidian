@@ -1163,6 +1163,16 @@ export default class ColorfulFoldersPlugin
       },
     });
     this.addCommand({
+      id: "ai-suggest-icon",
+      name: t("command.ai_suggest"),
+      checkCallback: (checking) => {
+        const file = this.app.workspace.getActiveFile();
+        if (!file || this.aiIconClassifier.busy) return false;
+        if (!checking) void this.aiIconClassifier.suggestIcon(file);
+        return true;
+      },
+    });
+    this.addCommand({
       id: "ai-auto-assign-icons",
       name: "AI auto-assign icons for vault",
       callback: () => {

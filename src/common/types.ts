@@ -39,6 +39,7 @@ export interface FolderStyle {
     rainbowBrightness?: number;
     borderRadius?: number;
     aiHash?: string;
+    aiMtime?: number;
     iconSource?: 'ai' | 'ai-ollama' | 'ai-custom' | 'embedding' | 'manual' | 'auto' | (string & {});
 }
 
@@ -156,6 +157,7 @@ export interface ColorfulFoldersSettings {
     aiOllamaEndpoint: string;
     aiModelName: string;
     aiIncludeFiles?: boolean;
+    aiSkipUnchanged?: boolean;
     aiIncludeContentContext?: boolean;
     aiKeyConfirmed?: boolean;
 

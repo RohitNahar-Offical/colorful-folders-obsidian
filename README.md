@@ -97,7 +97,8 @@
 * **Stealth & Privacy Controls:** Hide sensitive files or folders from the file explorer via the right-click menu, preview them semi-transparently with a blur effect using **Ghost Mode**, and lock privacy settings behind a password modal.
 * **Zero-DOM Performance Engine:** Built on `adoptedStyleSheets` with `O(1)` lookups, 2,048-entry LRU caching, and safe ReDoS limits—delivering zero GPU lag and 60+ FPS scrolling even in 10,000+ note vaults.
 * **Theme-Friendly & Standards Compliant:** Uses standard CSS masks (`mask-image` and `-webkit-mask-*`) and exposes CSS variables (`--cf-color`, `--cf-subfolder-opacity`, `--cf-bg-alpha`, `--cf-has-custom-text`, `--cf-has-custom-icon`) so community themes can adapt automatically.
-* **Cross-Platform & Multilingual:** Works seamlessly on **Windows**, **macOS**, **Linux**, **Android**, and **iOS**, with full translations in 8 languages (**English**, **German**, **Spanish**, **French**, **Japanese**, **Slovak**, **Simplified Chinese**, **Traditional Chinese**).
+* **AI Icon Suggestions & Incremental Classification:** Right-click any file or folder to run **AI: suggest icon** (or use **AI: suggest icon for active file** in the Command Palette). **Skip unchanged items** (on by default) reuses existing AI icons via `aiMtime` and compact FNV-1a hashes to avoid unnecessary reads and requests. Custom `/v1` OpenAI-compatible endpoints (e.g., OmniRoute) automatically resolve to `/v1/chat/completions`.
+* **Cross-Platform & Multilingual:** Works seamlessly on **Windows**, **macOS**, **Linux**, **Android**, and **iOS**, with full translations in 9 languages (**English**, **German**, **Spanish**, **French**, **Japanese**, **Russian**, **Slovak**, **Simplified Chinese**, **Traditional Chinese**).
 * **100% Offline & Secure:** Zero data is ever sent over the network, and all SVG parsing and CSS selectors are sanitized for vault safety.
 
 ---
