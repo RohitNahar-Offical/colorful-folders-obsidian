@@ -1,5 +1,23 @@
 # Updates for Colorful Folders
 
+## ✨ 5.1.4 — Smarter AI Icons, Faster Scans
+
+### New
+* **Suggest an icon for a single file or folder** — Right-click any note or folder and pick **AI: suggest icon**, or run **AI: suggest icon for active file** from the Command Palette. It updates only that item's icon while keeping its color. *(Thanks to @harduino, PR #38)*
+* **Skip unchanged items** — A new toggle (on by default) under **Settings → AI** that skips files and folders that haven't changed since the last scan, saving time and API/model calls. *(Thanks to @harduino, PR #39)*
+
+### Faster & Lighter
+* **Faster repeat AI scans** — Unchanged notes are skipped right away without re-reading their contents.
+* **Smaller settings file** — AI icon tracking now takes much less space in your saved settings.
+
+### Fixed
+* **Better support for local AI servers (like OmniRoute)** — If your custom server URL ends with `/v1`, the plugin now completes the address automatically instead of failing with a 405 error.
+* **Clearer AI error message** — Shows a helpful message when no icons are assigned instead of saying "Successfully assigned icons to 0 vault items."
+* **Safer single-item suggestions** — Skips hidden files and leaves your item untouched if it gets renamed or deleted while the AI is still responding.
+* **Instant icon variety updates** — Changing icon variety settings now refreshes your cached icons properly.
+
+---
+
 ## 🏷️ 5.1.3 — Separate Tag Colors from File Icons & Smarter Auto-Icons
 
 ### New
@@ -18,16 +36,3 @@
 * AI icon classification no longer skips notes just because they matched a built-in pack icon or tag.
 
 ---
-
-## 🐛 5.1.2 — Divider Fixes & Animated Icon Alignment
-
-* **💬 Hover Message Popup Fix:**
-  * Fixed the **Edit hover message** live preview box overflowing outside the modal when no dividers were saved yet.
-* **🗑️ Immediate Divider Removal:**
-  * Fixed a bug where removing a divider did not clear it from the File Explorer immediately and required a plugin/app reload.
-* **🎬 Animated Divider Icon Fixes:**
-  * Fixed animated divider icons disappearing after saving, and improved divider icon sizing and vertical alignment with divider text.
-
----
-
-## Full Changelog: https://github.com/RohitNahar-Offical/colorful-folders-obsidian/compare/5.1.2...5.1.3
