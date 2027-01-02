@@ -104,7 +104,15 @@ Representing the `data.json` structure. Defined in `src/common/types.ts`.
 | `embeddingDimensions` | `number` | Optional target dimension for capability-gated Matryoshka prefix slicing + L2 renormalization (`0`/unset = model native). |
 | `embeddingQuantization` | `'float32' \| 'int8' \| 'bit'` | Optional stored concept vector quantization mode (defaults to `'float32'`; `'int8'` ~4x smaller, `'bit'` ~32x smaller with Float32 top-K rerank). |
 | `embeddingTimeoutMs` | `number` | Optional request timeout in milliseconds for neural embedding calls (default `4000`). |
-| `embeddingMatryoshkaModels` | `string[]` | Optional allow-list of additional model names certified for Matryoshka slicing. |
+| `embeddingMatryoshkaModels` | `string[]` | Optional allow-list of additional model names certified for Matryoshka slicing (built-in patterns include `nomic-embed`, `mxbai-embed`, `qwen3-embedding`, `text-embedding-3`, `jina-embeddings-v3`, `snowflake-arctic-embed`, `gte-*`, `embeddinggemma`). |
+| `embeddingPrefixTemplate` | `string` | Optional asymmetric query/anchor prompt preset (`'noop'` default, `'auto'`, `'nomic'`, `'e5'`, `'qwen3'`, `'bge'`, `'embeddinggemma'`). |
+| `embeddingQueryPrefix` | `string` | Optional custom query prompt prefix (overrides preset when set). |
+| `embeddingAnchorPrefix` | `string` | Optional custom anchor prompt prefix (overrides preset when set). |
+| `embeddingMinConfidence` | `number` | Optional minimum pooled similarity before abstaining to Mode 1 fallback (default `0.15`). |
+| `embeddingMarginThreshold` | `number` | Optional `top1 - top2` score margin threshold gating disambiguation and optional tie-breaker callbacks (default `0.06`). |
+
+> [!NOTE]
+> **Multi-Prototype `CONCEPT_ANCHORS` & Cache-Namespace Hygiene:** The 47 built-in concept keys remain stable and are backed by `CONCEPT_ANCHORS` (`src/integrations/conceptAnchors.ts`) containing 5 positive exemplars, 3 hard negatives, 3–6 curated icons, and lightweight affinity tags per concept. All concept prototypes and query vectors remain strictly **in-memory** (zero `data.json` vector bloat). Every in-memory cache/namespace key incorporates `templateVersion`, `conceptSetVersion`, `anchorContentHash`, `prefixTemplateId`, `provider`, `model`, `endpoint`, `dimensions`, and `quantization` (`float32` / `int8` / `bit`) so taxonomy, anchor, or model changes automatically invalidate stale entries.
 | **System & Privacy** | | |
 | `presets` | `Record<string, FolderStyle>` | User-saved custom folder styles templates. |
 | `recentlyUsedIcons` | `string[]` | List of recently chosen icon IDs. |

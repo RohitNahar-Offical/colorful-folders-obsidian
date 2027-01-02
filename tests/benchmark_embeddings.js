@@ -115,7 +115,7 @@ async function runBenchmark() {
     process.env.NODE_PATH = scratchDir;
     require('module').Module._initPaths();
 
-    const { EmbeddingModel, cleanSemanticTitle } = require(bundleOut);
+    const { EmbeddingModel, cleanSemanticTitle, CONCEPT_ANCHORS, CONCEPT_SET_VERSION, CONCEPT_ANCHOR_HASH } = require(bundleOut);
 
     const mockPlugin = {
         settings: {
@@ -146,7 +146,11 @@ async function runBenchmark() {
     for (const tc of testCases) {
         const t0 = performance.now();
         const results = model.findBestIcons(tc.filename, { topK: 5 });
-        latenciesMs.push(performance.now() - t0);
+        const dt = performance.now() - t0;
+        latenciesMs.push(dt);
+        if (dt > 1.0) {
+            tc._slowMs = dt;
+        }
         const predictedIds = results.map(r => r.iconId);
         const top1 = predictedIds[0] || 'none';
         const isP1 = tc.expectedIcons.includes(top1);
@@ -182,12 +186,45 @@ async function runBenchmark() {
     const p95 = sortedLat[Math.min(sortedLat.length - 1, Math.ceil(sortedLat.length * 0.95) - 1)] || 0;
     const maxLat = sortedLat[sortedLat.length - 1] || 0;
 
-    // Estimate 47 concept vectors at 1024 dims across quantization modes
-    const numConcepts = 47;
+    // Estimate 47 concepts x 8 anchors (5 pos + 3 neg) at 1024 dims across quantization modes
+    const numConcepts = Object.keys(CONCEPT_ANCHORS).length;
+    const avgAnchors = Object.values(CONCEPT_ANCHORS).reduce((acc, d) => acc + d.positives.length + d.negatives.length, 0);
     const dims = 1024;
     const f32Bytes = numConcepts * dims * 4;
     const i8Bytes = numConcepts * (dims + 8);
     const bitBytes = numConcepts * ((dims + 7) >>> 3);
+    const protoI8Bytes = avgAnchors * (dims + 8);
+    const protoBitBytes = avgAnchors * ((dims + 7) >>> 3);
+
+    // Ambiguous-pair separation & hard-negative checks
+    const ambiguousPairs = [
+        { name: 'Archive', isFolder: true, allowed: ['archive', 'box', 'package'] },
+        { name: 'Taxes', isFolder: true, allowed: ['receipt', 'dollar-sign', 'file-text'] },
+        { name: 'Contracts', isFolder: true, allowed: ['scale', 'gavel', 'file-text'] }
+    ];
+    let ambigPass = 0;
+    for (const pair of ambiguousPairs) {
+        const res = model.findBestIcons(pair.name, { topK: 3, isFolder: pair.isFolder });
+        if (res.length > 0 && pair.allowed.includes(res[0].iconId)) ambigPass++;
+    }
+    const hardNegPairs = [
+        ['wu_wei_daoism', 'meditation'],
+        ['wu_wei_daoism', 'yin'],
+        ['travel_vacation', 'journey'],
+        ['food_cooking', 'coffee'],
+        ['coding_development', 'neural']
+    ];
+    let hardNegPass = 0;
+    for (const [id, cue] of hardNegPairs) {
+        if (CONCEPT_ANCHORS[id] && CONCEPT_ANCHORS[id].negatives.join(' ').toLowerCase().includes(cue)) hardNegPass++;
+    }
+
+    // Abstention / fallback & Zettelkasten/Unicode normalization checks
+    const nonsenseRes = model.findBestIcons('xqzwvbnmkjpl.md', { topK: 3 });
+    const abstainFallbackOk = nonsenseRes.length > 0 && nonsenseRes[0].confidence === 'low';
+    const zettelOk = cleanSemanticTitle('20270102-note.md') === 'note'
+        && cleanSemanticTitle('🚀 20270102-Plan.md') === 'Plan'
+        && cleanSemanticTitle('📚 Заметки.md') === 'Заметки';
 
     const total = testCases.length;
     const precision1 = ((p1Hits / total) * 100).toFixed(1);
@@ -197,17 +234,29 @@ async function runBenchmark() {
     console.log("\n================================================================================");
     console.log("📊 BENCHMARK EVALUATION METRICS");
     console.log("================================================================================");
-    console.log(` • Total Evaluated Scenarios : ${total}`);
+    console.log(` • Taxonomy Version / Hash    : ${CONCEPT_SET_VERSION} / ${CONCEPT_ANCHOR_HASH} (${numConcepts} concepts, ${avgAnchors} anchors)`);
+    console.log(` • Total Evaluated Scenarios  : ${total}`);
     console.log(` • Precision @ 1 (Top-1 Hit)  : ${precision1}% (${p1Hits}/${total})`);
     console.log(` • Precision @ 3 (Top-3 Hit)  : ${precision3}% (${p3Hits}/${total})`);
     console.log(` • Mean Reciprocal Rank (MRR) : ${mrr} / 1.000`);
-    console.log(` • Mode 1 Latency p50 / p95 / max : ${p50.toFixed(3)}ms / ${p95.toFixed(3)}ms / ${maxLat.toFixed(3)}ms (target p95 < 5ms)`);
-    console.log(` • Concept RAM (47 x 1024d)  : Float32 ${(f32Bytes / 1024).toFixed(1)} KB | Int8 ${(i8Bytes / 1024).toFixed(1)} KB | 1-bit ${(bitBytes / 1024).toFixed(1)} KB`);
-    console.log(` • Query LRU Cache Size      : ${model.getCacheStats().size} / 512 entries`);
+    console.log(` • Mode 1 Latency p50/p95/max : ${p50.toFixed(3)}ms / ${p95.toFixed(3)}ms / ${maxLat.toFixed(3)}ms (target p95 < 5ms)`);
+    const slowItems = testCases.filter(t => t._slowMs).map(t => `${t.filename} (${t._slowMs.toFixed(2)}ms)`);
+    if (slowItems.length > 0) console.log(` • Slow (>1ms) Queries        : ${slowItems.join(', ')}`);
+    console.log(` • Ambiguous Folders Check    : ${ambigPass}/${ambiguousPairs.length} pass`);
+    console.log(` • Hard-Negative Separation   : ${hardNegPass}/${hardNegPairs.length} pass`);
+    console.log(` • Abstention Fallback Check  : ${abstainFallbackOk ? 'PASS' : 'FAIL'} (top1=${nonsenseRes[0]?.iconId}, conf=${nonsenseRes[0]?.confidence})`);
+    console.log(` • Zettelkasten/Emoji/Unicode : ${zettelOk ? 'PASS' : 'FAIL'}`);
+    console.log(` • Single-Centroid (47x1024d) : Float32 ${(f32Bytes / 1024).toFixed(1)} KB | Int8 ${(i8Bytes / 1024).toFixed(1)} KB | 1-bit ${(bitBytes / 1024).toFixed(1)} KB`);
+    console.log(` • Multi-Prototype (${avgAnchors}x1024d): Int8 ${(protoI8Bytes / 1024).toFixed(1)} KB | 1-bit shortlist ${(protoBitBytes / 1024).toFixed(1)} KB`);
+    console.log(` • Query LRU Cache Size       : ${model.getCacheStats().size} / 512 entries`);
     console.log("================================================================================\n");
 
     if (p95 >= 5.0) {
         console.error(`❌ Benchmark failed: Mode 1 p95 latency (${p95.toFixed(3)}ms) exceeded 5ms target.`);
+        process.exit(1);
+    }
+    if (ambigPass !== ambiguousPairs.length || hardNegPass !== hardNegPairs.length || !abstainFallbackOk || !zettelOk) {
+        console.error('❌ Benchmark failed: ambiguous-pair, hard-negative, abstention, or normalization check failed.');
         process.exit(1);
     }
     if (parseFloat(precision3) < 90.0) {

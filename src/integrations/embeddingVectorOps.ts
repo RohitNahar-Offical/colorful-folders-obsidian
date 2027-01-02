@@ -8,9 +8,72 @@ export const PROMPT_TEMPLATE_VERSION = 'v2.0';
 export const DEFAULT_RRF_K = 60;
 export const DEFAULT_EMBED_TIMEOUT_MS = 4000;
 export const DEFAULT_MARGIN_THRESHOLD = 0.06;
+export const DEFAULT_MIN_CONFIDENCE = 0.15;
+export const DEFAULT_SHORTLIST_K = 16;
 
 export type EmbeddingQuantizationMode = 'float32' | 'int8' | 'bit';
 export type EmbeddingModeUsed = 'builtin' | 'neural-hybrid' | 'builtin-fallback';
+
+export interface PrefixTemplateConfig {
+    id: string;
+    queryPrefix: string;
+    anchorPrefix: string;
+}
+
+const PREFIX_TEMPLATE_PRESETS: Readonly<Record<string, PrefixTemplateConfig>> = {
+    noop: { id: 'noop-v1', queryPrefix: '', anchorPrefix: '' },
+    nomic: { id: 'nomic-v1', queryPrefix: 'search_query: ', anchorPrefix: 'search_document: ' },
+    e5: { id: 'e5-v1', queryPrefix: 'query: ', anchorPrefix: 'passage: ' },
+    qwen3: {
+        id: 'qwen3-v1',
+        queryPrefix: 'Instruct: Match this Obsidian note or folder to the closest icon concept\nQuery: ',
+        anchorPrefix: ''
+    },
+    bge: {
+        id: 'bge-v1',
+        queryPrefix: 'Represent this sentence for searching relevant icon concepts: ',
+        anchorPrefix: ''
+    },
+    embeddinggemma: {
+        id: 'embeddinggemma-v1',
+        queryPrefix: 'task: search result | query: ',
+        anchorPrefix: 'title: none | text: '
+    }
+};
+
+/**
+ * Resolves asymmetric query/anchor prompt prefixes.
+ * Defaults to no-op for backward compatibility unless a template or custom prefix is configured.
+ */
+export function resolvePrefixTemplate(
+    modelName: string,
+    templateKey?: string,
+    customQueryPrefix?: string,
+    customAnchorPrefix?: string
+): PrefixTemplateConfig {
+    if (customQueryPrefix || customAnchorPrefix) {
+        const qp = customQueryPrefix || '';
+        const ap = customAnchorPrefix || '';
+        const idTag = `${qp}|${ap}`;
+        let h = 0x811c9dc5;
+        for (let i = 0; i < idTag.length; i++) {
+            h ^= idTag.charCodeAt(i);
+            h = Math.imul(h, 0x01000193) >>> 0;
+        }
+        return { id: `custom-${(h >>> 0).toString(16)}`, queryPrefix: qp, anchorPrefix: ap };
+    }
+    const key = (templateKey || 'noop').trim().toLowerCase();
+    if (key === 'auto') {
+        const m = (modelName || '').trim().toLowerCase();
+        if (m.startsWith('nomic-embed')) return PREFIX_TEMPLATE_PRESETS.nomic;
+        if (m.startsWith('qwen3-embedding')) return PREFIX_TEMPLATE_PRESETS.qwen3;
+        if (m.startsWith('embeddinggemma')) return PREFIX_TEMPLATE_PRESETS.embeddinggemma;
+        if (m.includes('e5')) return PREFIX_TEMPLATE_PRESETS.e5;
+        if (m.includes('bge')) return PREFIX_TEMPLATE_PRESETS.bge;
+        return PREFIX_TEMPLATE_PRESETS.noop;
+    }
+    return PREFIX_TEMPLATE_PRESETS[key] || PREFIX_TEMPLATE_PRESETS.noop;
+}
 
 export interface EmbeddingProviderMeta {
     provider: 'builtin' | 'custom';
@@ -19,6 +82,9 @@ export interface EmbeddingProviderMeta {
     dimensions: number; // 0 = model native / unpinned
     quantization: EmbeddingQuantizationMode;
     templateVersion: string;
+    conceptSetVersion: string;
+    anchorContentHash: string;
+    prefixTemplateId: string;
     matryoshkaEnabled: boolean;
 }
 
@@ -28,6 +94,10 @@ export interface EmbeddingTelemetry {
     margin: number; // top1Score - top2Score (top1Score when <2 results)
     cacheHit: boolean;
     disambiguated: boolean;
+    abstained?: boolean;
+    tieBreakerCalled?: boolean;
+    shortlistSize?: number;
+    coarseDomain?: string | null;
     fallbackReason?: string;
     dimensions?: number;
     providerMeta: EmbeddingProviderMeta;
@@ -53,7 +123,8 @@ const KNOWN_MATRYOSHKA_PATTERNS: readonly RegExp[] = [
     /^text-embedding-3/i,
     /^jina-embeddings-v3/i,
     /^snowflake-arctic-embed/i,
-    /^gte-(?:modern|large|base)/i
+    /^gte-(?:modern|large|base)/i,
+    /^embeddinggemma/i
 ];
 
 // Precomputed popcount lookup table for 0..255 (fast 1-bit Hamming distance)
@@ -298,7 +369,8 @@ export function scoreQuantizedRecord(
 
 /**
  * Deterministic versioned cache key ensuring zero stale hits across
- * provider, model, dimension, quantization, or prompt-template changes.
+ * conceptSetVersion, anchorContentHash, prefixTemplateId, provider, model,
+ * endpoint, dimension, quantization, or prompt-template changes.
  */
 export function buildVersionedCacheKey(
     meta: EmbeddingProviderMeta,
@@ -306,7 +378,44 @@ export function buildVersionedCacheKey(
 ): string {
     const cleanModel = (meta.model || 'builtin').trim().toLowerCase();
     const cleanEndpoint = meta.provider === 'custom' ? (meta.endpoint || '').trim().toLowerCase().replace(/\/+$/, '') : 'local';
-    return `${meta.templateVersion}|${meta.provider}|${cleanModel}|${cleanEndpoint}|d${meta.dimensions}|${meta.quantization}|${normalizedQueryKey}`;
+    return `${meta.templateVersion}|c:${meta.conceptSetVersion}|${meta.anchorContentHash}|p:${meta.prefixTemplateId}|${meta.provider}|${cleanModel}|${cleanEndpoint}|d${meta.dimensions}|${meta.quantization}|${normalizedQueryKey}`;
+}
+
+export interface ShortlistCandidateInput {
+    id: string;
+    bits: Uint8Array;
+    dims: number;
+    records: readonly QuantizedVectorRecord[];
+}
+
+/**
+ * Two-stage retrieval:
+ * 1. Ultra-fast 1-bit Hamming shortlist across all candidates.
+ * 2. Exact Int8 / Float32 cosine rescoring on the shortlisted pool only.
+ */
+export function shortlistByHamming(
+    queryVec: Float32Array,
+    candidates: ReadonlyArray<{ id: string; bits: Uint8Array; dims: number }>,
+    shortlistK = DEFAULT_SHORTLIST_K
+): { ids: string[]; dimensionMismatch: boolean } {
+    const queryBits = packBits(queryVec);
+    const scored: Array<{ id: string; sim: number }> = [];
+    let dimensionMismatch = false;
+
+    for (let i = 0; i < candidates.length; i++) {
+        const c = candidates[i];
+        if (c.dims !== queryVec.length) {
+            dimensionMismatch = true;
+            continue;
+        }
+        scored.push({ id: c.id, sim: hammingSimilarity(queryBits, c.bits, c.dims) });
+    }
+
+    scored.sort((a, b) => b.sim - a.sim);
+    const limit = Math.min(Math.max(0, shortlistK), scored.length);
+    const ids: string[] = [];
+    for (let i = 0; i < limit; i++) ids.push(scored[i].id);
+    return { ids, dimensionMismatch };
 }
 
 export interface RankedCandidate {

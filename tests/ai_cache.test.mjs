@@ -99,3 +99,39 @@ test('all non-English locales contain the 7 new AI incremental & suggest keys', 
         }
     }
 });
+
+test('embedding namespace hygiene exports non-empty deterministic concept metadata', async () => {
+    const opsEntry = path.join(rootDir, 'src', 'integrations', 'embeddingVectorOps.ts');
+    const ancEntry = path.join(rootDir, 'src', 'integrations', 'conceptAnchors.ts');
+    const [opsOut, ancOut] = await Promise.all([
+        esbuild.build({ entryPoints: [opsEntry], bundle: true, format: 'cjs', platform: 'node', write: false }),
+        esbuild.build({ entryPoints: [ancEntry], bundle: true, format: 'cjs', platform: 'node', write: false })
+    ]);
+    const loadCjs = (code) => {
+        const mod = { exports: {} };
+        new Function('module', 'exports', code)(mod, mod.exports);
+        return mod.exports;
+    };
+    const ops = loadCjs(opsOut.outputFiles[0].text);
+    const anc = loadCjs(ancOut.outputFiles[0].text);
+
+    assert.ok(anc.CONCEPT_SET_VERSION.length > 0);
+    assert.match(anc.CONCEPT_ANCHOR_HASH, /^a:[0-9a-f]+$/);
+    assert.equal(Object.keys(anc.CONCEPT_ANCHORS).length, 47);
+    const meta = {
+        provider: 'builtin',
+        model: 'builtin-idf-v2',
+        endpoint: 'local',
+        dimensions: 0,
+        quantization: 'float32',
+        templateVersion: ops.PROMPT_TEMPLATE_VERSION,
+        conceptSetVersion: anc.CONCEPT_SET_VERSION,
+        anchorContentHash: anc.CONCEPT_ANCHOR_HASH,
+        prefixTemplateId: 'noop-v1',
+        matryoshkaEnabled: false
+    };
+    const k = ops.buildVersionedCacheKey(meta, 'taxes');
+    assert.ok(k.includes(`c:${anc.CONCEPT_SET_VERSION}`));
+    assert.ok(k.includes(anc.CONCEPT_ANCHOR_HASH));
+    assert.ok(k.includes('p:noop-v1'));
+});

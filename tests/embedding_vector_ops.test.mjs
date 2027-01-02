@@ -32,6 +32,7 @@ async function loadBundledModule(relPath, obsidianStub = {}) {
 }
 
 const ops = await loadBundledModule('src/integrations/embeddingVectorOps.ts');
+const anchorsMod = await loadBundledModule('src/integrations/conceptAnchors.ts');
 
 function vecNorm(vec) {
     let sum = 0;
@@ -145,7 +146,7 @@ test('Int8 and 1-bit quantization preserve ranking direction and reduce memory f
     assert.equal(sBitNeg.score, -1.0);
 });
 
-test('versioned cache keys invalidate across provider, model, endpoint, dimension, quantization, and template changes', () => {
+test('versioned cache keys invalidate across conceptSetVersion, anchorContentHash, prefixTemplateId, provider, model, endpoint, dimension, quantization, and template changes', () => {
     const base = {
         provider: 'custom',
         model: 'nomic-embed-text',
@@ -153,9 +154,15 @@ test('versioned cache keys invalidate across provider, model, endpoint, dimensio
         dimensions: 768,
         quantization: 'float32',
         templateVersion: 'v2.0',
+        conceptSetVersion: anchorsMod.CONCEPT_SET_VERSION,
+        anchorContentHash: anchorsMod.CONCEPT_ANCHOR_HASH,
+        prefixTemplateId: 'noop-v1',
         matryoshkaEnabled: true
     };
     const k0 = ops.buildVersionedCacheKey(base, 'taxes');
+    assert.notEqual(k0, ops.buildVersionedCacheKey({ ...base, conceptSetVersion: 'v2.1' }, 'taxes'));
+    assert.notEqual(k0, ops.buildVersionedCacheKey({ ...base, anchorContentHash: 'a:deadbeef' }, 'taxes'));
+    assert.notEqual(k0, ops.buildVersionedCacheKey({ ...base, prefixTemplateId: 'nomic-v1' }, 'taxes'));
     assert.notEqual(k0, ops.buildVersionedCacheKey({ ...base, provider: 'builtin' }, 'taxes'));
     assert.notEqual(k0, ops.buildVersionedCacheKey({ ...base, model: 'bge-m3' }, 'taxes'));
     assert.notEqual(k0, ops.buildVersionedCacheKey({ ...base, endpoint: 'http://localhost:1234' }, 'taxes'));
@@ -294,4 +301,231 @@ test('getBatchVectorCandidatesAsync forwards topK and enriched context into neur
     assert.ok(Array.isArray(map['Work/Finance']));
     assert.equal(map['Work/Finance'].length, 5);
     assert.ok(seenPrompts.some((p) => p.includes('Contains: Taxes.md, Budget.md') && p.includes('Tags: money')));
+});
+
+test('CONCEPT_ANCHORS taxonomy preserves all 47 keys, anchorContentHash sensitivity, and multi-anchor pooling with hard-negative penalty', () => {
+    const keys = Object.keys(anchorsMod.CONCEPT_ANCHORS);
+    assert.equal(keys.length, 47);
+
+    // Every concept has 4-6 positives, 2-4 negatives, and 3-6 icons
+    for (const key of keys) {
+        const def = anchorsMod.CONCEPT_ANCHORS[key];
+        assert.ok(def.positives.length >= 4 && def.positives.length <= 6, `${key} positives out of range`);
+        assert.ok(def.negatives.length >= 2 && def.negatives.length <= 4, `${key} negatives out of range`);
+        assert.ok(def.icons.length >= 3 && def.icons.length <= 6, `${key} icons out of range`);
+    }
+
+    // Hash determinism & mutation sensitivity
+    const h1 = anchorsMod.computeAnchorContentHash(anchorsMod.CONCEPT_ANCHORS);
+    assert.equal(h1, anchorsMod.CONCEPT_ANCHOR_HASH);
+    assert.match(h1, /^a:[0-9a-f]+$/);
+    const mutated = {
+        ...anchorsMod.CONCEPT_ANCHORS,
+        wu_wei_daoism: {
+            ...anchorsMod.CONCEPT_ANCHORS.wu_wei_daoism,
+            positives: [...anchorsMod.CONCEPT_ANCHORS.wu_wei_daoism.positives, 'extra test exemplar']
+        }
+    };
+    assert.notEqual(h1, anchorsMod.computeAnchorContentHash(mutated));
+
+    // Pooling formula: 0.7 * max + 0.3 * mean(top2) - clamp(0, 0.25, 0.35 * maxNeg)
+    const noNeg = anchorsMod.poolAnchorSimilarities([0.9, 0.7, 0.2], []);
+    // 0.7 * 0.9 + 0.3 * ((0.9 + 0.7) / 2) = 0.63 + 0.24 = 0.87
+    assert.ok(Math.abs(noNeg - 0.87) < 1e-6);
+
+    const withNeg = anchorsMod.poolAnchorSimilarities([0.9, 0.7], [0.4]);
+    // penalty = 0.4 * 0.35 = 0.14
+    assert.ok(Math.abs(withNeg - (0.87 - 0.14)) < 1e-6);
+
+    const cappedNeg = anchorsMod.poolAnchorSimilarities([0.9, 0.7], [1.0]);
+    // penalty capped at 0.25
+    assert.ok(Math.abs(cappedNeg - (0.87 - 0.25)) < 1e-6);
+
+    // Verify overlapping pairs have explicit hard-negative separation cues
+    const overlappingPairs = [
+        ['wu_wei_daoism', 'spirituality_meditation', 'meditation'],
+        ['wu_wei_daoism', 'yin_yang_balance', 'yin'],
+        ['travel_vacation', 'journey_voyage', 'journey'],
+        ['food_cooking', 'coffee_beverages', 'coffee'],
+        ['coding_development', 'ai_machinelearning', 'neural']
+    ];
+    for (const [a, b, cue] of overlappingPairs) {
+        const negBlob = anchorsMod.CONCEPT_ANCHORS[a].negatives.join(' ').toLowerCase();
+        assert.ok(negBlob.includes(cue), `Expected ${a} negatives to separate from ${b} using "${cue}"`);
+    }
+});
+
+test('embeddinggemma Matryoshka support and asymmetric prefix templates', () => {
+    assert.equal(ops.isMatryoshkaSupported('embeddinggemma-2'), true);
+    assert.equal(ops.isMatryoshkaSupported('embeddinggemma:300m'), true);
+
+    const vec = new Float32Array([3, 4, 5, 12]);
+    const sliced = ops.sliceAndNormalizeMatryoshka(vec, 2, 'embeddinggemma-2');
+    assert.equal(sliced.ok, true);
+    assert.equal(sliced.sliced, true);
+    assert.ok(Math.abs(vecNorm(sliced.vector) - 1.0) < 1e-6);
+
+    assert.equal(ops.resolvePrefixTemplate('nomic-embed-text').id, 'noop-v1');
+    const autoNomic = ops.resolvePrefixTemplate('nomic-embed-text:latest', 'auto');
+    assert.equal(autoNomic.queryPrefix, 'search_query: ');
+    assert.equal(autoNomic.anchorPrefix, 'search_document: ');
+
+    const autoGemma = ops.resolvePrefixTemplate('embeddinggemma-2', 'auto');
+    assert.equal(autoGemma.id, 'embeddinggemma-v1');
+    assert.ok(autoGemma.queryPrefix.length > 0);
+
+    const custom = ops.resolvePrefixTemplate('bge-m3', 'auto', 'Q: ', 'D: ');
+    assert.match(custom.id, /^custom-[0-9a-f]+$/);
+    assert.equal(custom.queryPrefix, 'Q: ');
+    assert.equal(custom.anchorPrefix, 'D: ');
+});
+
+test('shortlistByHamming filters top candidates and flags dimension mismatches', () => {
+    const query = ops.l2Normalize(new Float32Array([1, 1, 1, 1, -1, -1, -1, -1]));
+    const candidates = [
+        { id: 'exact', bits: ops.packBits(query), dims: 8 },
+        { id: 'half', bits: ops.packBits(new Float32Array([1, 1, -1, -1, -1, -1, 1, 1])), dims: 8 },
+        { id: 'opposite', bits: ops.packBits(new Float32Array([-1, -1, -1, -1, 1, 1, 1, 1])), dims: 8 }
+    ];
+    const res = ops.shortlistByHamming(query, candidates, 2);
+    assert.equal(res.dimensionMismatch, false);
+    assert.deepEqual(res.ids, ['exact', 'half']);
+
+    const bad = ops.shortlistByHamming(query, [{ id: 'wrong', bits: ops.packBits(new Float32Array([1, 0, 0, 0])), dims: 4 }], 2);
+    assert.equal(bad.dimensionMismatch, true);
+    assert.equal(bad.ids.length, 0);
+});
+
+test('calibrateConceptScores and inferCoarseDomainPrior normalize scores and detect vault domains', () => {
+    const raw = new Map([['a', 0.8], ['b', 0.5], ['c', 0.2]]);
+    const zCal = anchorsMod.calibrateConceptScores(raw, 'zscore');
+    assert.ok(zCal.get('a') > zCal.get('b') && zCal.get('b') > zCal.get('c'));
+
+    const smCal = anchorsMod.calibrateConceptScores(raw, 'softmax', 0.2);
+    const smSum = smCal.get('a') + smCal.get('b') + smCal.get('c');
+    assert.ok(Math.abs(smSum - 1.0) < 1e-6);
+
+    const prior = anchorsMod.inferCoarseDomainPrior({
+        parentFolder: 'Engineering',
+        tags: ['docker', 'sql'],
+        childSamples: ['api-server.ts', 'database-schema.sql']
+    });
+    assert.equal(prior.dominantDomain, 'tech');
+    assert.ok((prior.bonuses.get('tech') || 0) > 0);
+});
+
+test('cleanSemanticTitle strips Zettelkasten compact IDs and leading emojis while preserving non-English tokens', async () => {
+    const { mod } = await makeModelFixture();
+    assert.equal(mod.cleanSemanticTitle('20270102-note.md'), 'note');
+    assert.equal(mod.cleanSemanticTitle('202701021430_AtomicHabits.md'), 'Atomic Habits');
+    assert.equal(mod.cleanSemanticTitle('🚀 20270102-LaunchPlan.md'), 'Launch Plan');
+    assert.equal(mod.cleanSemanticTitle('📚 Заметки о книгах.md'), 'Заметки о книгах');
+    assert.equal(mod.cleanSemanticTitle('🧘 無為 道家.md'), '無為 道家');
+    assert.equal(mod.cleanSemanticTitle('💡 नोट्स.md'), 'नोट्स');
+});
+
+test('findBestIconsDense abstains below minConfidenceThreshold and gates tieBreaker on marginThreshold', async () => {
+    // Orthogonal vectors: concepts at [1, 0, 0, 0], query at [0, 1, 0, 0] -> pooled = 0 < minConfidence (0.15)
+    const { model } = await makeModelFixture(
+        async (req) => {
+            const body = JSON.parse(req.body);
+            const inputs = Array.isArray(body.input) ? body.input : [body.prompt ?? body.input];
+            return { json: { embeddings: inputs.map(() => [1, 0, 0, 0]) } };
+        },
+        {
+            embeddingEngine: 'custom',
+            embeddingCustomModel: 'nomic-embed-text:latest',
+            embeddingMinConfidence: 0.2,
+            embeddingMarginThreshold: 0.5,
+            embeddingTimeoutMs: 40
+        }
+    );
+
+    let tieCalled = 0;
+    const abstainRes = await model.findBestIconsDense('UnknownThing.md', new Float32Array([0, 1, 0, 0]), {
+        topK: 3,
+        tieBreaker: async (cands) => { tieCalled++; return cands; }
+    });
+    assert.ok(abstainRes.length > 0);
+    assert.equal(model.getLastTelemetry()?.abstained, true);
+    assert.equal(model.getLastTelemetry()?.fallbackReason, 'low-confidence');
+    assert.equal(tieCalled, 0, 'tieBreaker must not fire on abstained fallback');
+
+    // Strong vector + generous marginThreshold -> tieBreaker fires and respects timeout fallback
+    const resTie = await model.findBestIconsDense('Taxes.md', new Float32Array([1, 0, 0, 0]), {
+        topK: 3,
+        tieBreaker: async (cands) => {
+            tieCalled++;
+            return [...cands].reverse();
+        }
+    });
+    assert.equal(tieCalled, 1);
+    assert.equal(model.getLastTelemetry()?.tieBreakerCalled, true);
+    assert.ok(resTie.length > 0);
+
+    // Timeout fallback in tieBreaker returns deterministic RRF result cleanly
+    const resTimeout = await model.findBestIconsDense('Taxes.md', new Float32Array([1, 0, 0, 0]), {
+        topK: 3,
+        tieBreaker: async () => new Promise((resolve) => setTimeout(() => resolve([{ iconId: 'never', score: 1, matchedTag: 'x', confidence: 'high' }]), 200))
+    });
+    assert.equal(model.getLastTelemetry()?.tieBreakerCalled, true);
+    assert.ok(!resTimeout.some(r => r.iconId === 'never'));
+
+    // Tiny margin threshold -> tieBreaker is NOT called when margin >= threshold
+    const { model: tightModel } = await makeModelFixture(
+        async (req) => {
+            const body = JSON.parse(req.body);
+            const inputs = Array.isArray(body.input) ? body.input : [body.prompt ?? body.input];
+            return { json: { embeddings: inputs.map(() => [1, 0, 0, 0]) } };
+        },
+        {
+            embeddingEngine: 'custom',
+            embeddingCustomModel: 'nomic-embed-text:latest',
+            embeddingMarginThreshold: 0.0001
+        }
+    );
+    let tightCalled = 0;
+    await tightModel.findBestIconsDense('Docker_Compose.yml', new Float32Array([1, 0, 0, 0]), {
+        topK: 3,
+        tieBreaker: async (cands) => { tightCalled++; return cands; }
+    });
+    assert.equal(tightCalled, 0, 'tieBreaker must remain gated when margin >= threshold');
+    assert.equal(tightModel.getLastTelemetry()?.tieBreakerCalled, false);
+});
+
+test('frontmatter, excerpt, and asymmetric queryPrefix flow into buildEnrichedPrompt and neural batching', async () => {
+    const seenPrompts = [];
+    const { model } = await makeModelFixture(
+        async (req) => {
+            const body = JSON.parse(req.body);
+            const inputs = Array.isArray(body.input) ? body.input : [body.prompt ?? body.input];
+            seenPrompts.push(...inputs);
+            return { json: { embeddings: inputs.map(() => [1, 0, 0, 0]) } };
+        },
+        {
+            embeddingEngine: 'custom',
+            embeddingCustomModel: 'embeddinggemma-2',
+            embeddingPrefixTemplate: 'auto'
+        }
+    );
+
+    const map = await model.getBatchVectorCandidatesAsync([
+        {
+            path: 'Philosophy/WuWei.md',
+            name: 'WuWei.md',
+            isFolder: false,
+            parentFolder: 'Philosophy',
+            tags: ['daoism'],
+            frontmatter: { status: 'evergreen', author: 'Laozi' },
+            excerpt: 'Effortless action in harmony with nature.'
+        }
+    ], 4);
+
+    assert.equal(map['Philosophy/WuWei.md'].length, 4);
+    assert.ok(seenPrompts.some(p => p.startsWith('title: none | text: ')), 'anchors should receive anchorPrefix');
+    assert.ok(seenPrompts.some(p =>
+        p.startsWith('task: search result | query: ') &&
+        p.includes('Frontmatter: status=evergreen, author=Laozi') &&
+        p.includes('Excerpt: Effortless action in harmony with nature.')
+    ), 'queries should receive queryPrefix + frontmatter + excerpt');
 });

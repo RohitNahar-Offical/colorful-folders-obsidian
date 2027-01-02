@@ -168,6 +168,11 @@ export interface ColorfulFoldersSettings {
     embeddingQuantization?: 'float32' | 'int8' | 'bit';
     embeddingTimeoutMs?: number;
     embeddingMatryoshkaModels?: string[];
+    embeddingPrefixTemplate?: string;
+    embeddingQueryPrefix?: string;
+    embeddingAnchorPrefix?: string;
+    embeddingMinConfidence?: number;
+    embeddingMarginThreshold?: number;
 }
 
 
