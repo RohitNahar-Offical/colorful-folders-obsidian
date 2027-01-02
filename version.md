@@ -1,20 +1,21 @@
 # Updates for Colorful Folders
 
-## ✨ 5.1.4 — Smarter AI Icons, Faster Scans
+## ✨ 5.1.4 — Smarter AI Icons, Faster Scans & Upgraded Embedding Model 
 
 ### New
-* **Suggest an icon for a single file or folder** — Right-click any note or folder and pick **AI: suggest icon**, or run **AI: suggest icon for active file** from the Command Palette. It updates only that item's icon while keeping its color. *(Thanks to @harduino, PR #38)*
-* **Skip unchanged items** — A new toggle (on by default) under **Settings → AI** that skips files and folders that haven't changed since the last scan, saving time and API/model calls. *(Thanks to @harduino, PR #39)*
+* **AI icon suggestion for one item** — Right-click any note or folder and choose **AI: suggest icon** (or use the Command Palette). Updates only the icon, keeping its color. *(Thanks to @harduino, PR #38)*
+* **Skip unchanged items** — New toggle under **Settings → AI** (on by default) that skips items unchanged since the last scan, saving time and API calls. *(Thanks to @harduino, PR #39)*
 
-### Faster & Lighter
-* **Faster repeat AI scans** — Unchanged notes are skipped right away without re-reading their contents.
-* **Smaller settings file** — AI icon tracking now takes much less space in your saved settings.
+### Improved
+* **Faster, lighter scans** — Unchanged notes are skipped without re-reading them, and AI tracking uses less space in your settings.
+* **Smarter icon matching** — Better picks for everyday names (like `Taxes`, `Contracts`, and `StandupNotes`) and closely related topics when using a local AI model.
+* **Better note context** — Uses folder location, tags, frontmatter, and a short text preview for more accurate guesses, with safe fallbacks when unsure.
 
 ### Fixed
-* **Better support for local AI servers (like OmniRoute)** — If your custom server URL ends with `/v1`, the plugin now completes the address automatically instead of failing with a 405 error.
-* **Clearer AI error message** — Shows a helpful message when no icons are assigned instead of saying "Successfully assigned icons to 0 vault items."
-* **Safer single-item suggestions** — Skips hidden files and leaves your item untouched if it gets renamed or deleted while the AI is still responding.
-* **Instant icon variety updates** — Changing icon variety settings now refreshes your cached icons properly.
+* **Local AI server URLs** — Automatically completes `/v1` addresses instead of failing with a 405 error.
+* **Clearer AI messages & safer updates** — Better errors when nothing is assigned, skips hidden files, and protects items renamed or deleted mid-scan.
+* **Cleaner titles** — Ignores leading emojis and date IDs (like `20270102-note`) while keeping non-English titles, and stops unrelated `x` names from getting the X/Twitter icon.
+* **Reliability** — Instant refresh when changing icon variety settings, and safer handling if an AI model returns unexpected data.
 
 ---
 

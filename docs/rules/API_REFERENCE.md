@@ -183,6 +183,15 @@ Zero-DOM observer coordination service managing dataset tagging and container sc
 - **`disposeDividerObserver(): void`**: Disconnects mutation observers and cancels pending animation frame synchronizations.
 - **`destroy(): void`**: Detaches scroll event listeners from all explorer containers and cleans up timeout timers.
 
+### `EmbeddingModel`, `conceptAnchors` & `embeddingVectorOps` (`src/integrations/`)
+Two-mode vector icon-matching engine (see [EMBEDDING_ENGINE.md](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/docs/integrations/EMBEDDING_ENGINE.md)):
+- **`findBestIcons(titleOrPath, options?)`**: Mode 1 offline deterministic pipeline (`<5 ms` p95, 512-entry LRU, IDF-weighted inverted index, margin-gated disambiguation).
+- **`findBestIconsDense(titleOrPath, denseVector, options?)`**: Mode 2 4-stage hybrid pipeline (1-bit Hamming shortlist → `Int8`/`Float32` rescore + `poolAnchorSimilarities()` → z-score calibration + `inferCoarseDomainPrior()` + abstention → RRF fusion + optional margin-gated `tieBreaker`).
+- **`buildEnrichedPrompt(titleOrPath, isFolder?, extra?)`**: Formats structured context (`hierarchy`, `parent`, `extension`, `childSamples`, `tags`, `frontmatter`, `excerpt`) with optional asymmetric `queryPrefix`.
+- **`classifyTargetsAsync(targets, onProgress?, topK?)` / `getBatchVectorCandidatesAsync(items, topK?)`**: Batched classification forwarding enriched context and `topK`.
+- **`getProviderMeta()` / `getPrefixTemplate()` / `getLastTelemetry()` / `getStoredConceptMemoryBytes()`**: Exposes namespace version metadata (`conceptSetVersion`, `anchorContentHash`, `prefixTemplateId`), telemetry (`modeUsed`, `latencyMs`, `margin`, `abstained`, `tieBreakerCalled`, `shortlistSize`, `coarseDomain`), and in-memory vector footprint.
+- **`cleanSemanticTitle(title)`**: Strips leading emojis, dates, Zettelkasten compact IDs (`20270102-note`), version prefixes, and extensions while preserving non-English Unicode tokens.
+
 ### `AIIconClassifier` (`src/integrations/AIIconClassifier.ts`)
 Instance service (`plugin.aiIconClassifier`) for context-aware LLM icon classification across vault folders and Markdown files.
 - **`classifyVault(options?: { force?: boolean }): Promise<void>`**: Triggers privacy verification, context payload generation, LLM batch execution, smart icon resolution, and style updates.

@@ -23,7 +23,8 @@ docs/
 │   ├── CUSTOMIZATION.md
 │   ├── STYLE_GUIDE.md
 │   └── VISUAL_EFFECTS.md
-├── integrations/                 ← Third-party plugin bridges & i18n
+├── integrations/                 ← Third-party plugin bridges, embeddings & i18n
+│   ├── EMBEDDING_ENGINE.md
 │   ├── NOTEBOOK_NAVIGATOR.md
 │   └── LOCALIZATION.md
 └── governance/                   ← Security, schemas & developer contribution
@@ -62,6 +63,7 @@ docs/
 
 ## 🔌 4. Integrations & Localization (`docs/integrations/`)
 
+* **[EMBEDDING_ENGINE.md](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/docs/integrations/EMBEDDING_ENGINE.md)** — Two-mode vector engine, `CONCEPT_ANCHORS` v2.0 multi-prototype taxonomy, prefix templates, namespace hygiene, and 3-way benchmark results.
 * **[NOTEBOOK_NAVIGATOR.md](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/docs/integrations/NOTEBOOK_NAVIGATOR.md)** — Zero-DOM integration manual for Notebook Navigator.
 * **[LOCALIZATION.md](file:///r:/Obsidian/Testsub1/.obsidian/plugins/colorful-folders/docs/integrations/LOCALIZATION.md)** — Typed compile-time i18n translation system (`t()`) and locale dictionary guide.
 

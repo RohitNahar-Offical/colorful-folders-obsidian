@@ -38,6 +38,9 @@ Use this to instantly know WHICH file to edit for any task.
 ## "I want to add a new CSS effect (glow, glassmorphism, blur, shadow)"
 → Edit `src/core/StyleGenerator.ts`.
 
+## "I want to change the vector embedding engine, `CONCEPT_ANCHORS`, quantization, or prefix templates"
+→ Edit `src/integrations/embedingmodel.ts` (two-mode retrieval, `cleanSemanticTitle`, 4-stage `findBestIconsDense`, RRF fusion, abstention, tie-breaker), `src/integrations/conceptAnchors.ts` (47 multi-prototype concepts, hard negatives, pooling, calibration, coarse-domain prior), `src/integrations/embeddingVectorOps.ts` (Matryoshka gating, `Int8`/1-bit quantization, `shortlistByHamming`, prefix presets, versioned cache keys), and `tests/embedding_vector_ops.test.mjs` / `tests/benchmark_embeddings.js`. See `../integrations/EMBEDDING_ENGINE.md`.
+
 ## "I want to fix Notebook Navigator compatibility"
 → Edit `src/integrations/NotebookNavigator.ts`. Read `../integrations/NOTEBOOK_NAVIGATOR.md` for architecture details.
 
