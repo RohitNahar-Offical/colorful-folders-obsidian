@@ -134,6 +134,7 @@ async function runBenchmark() {
     const model = new EmbeddingModel(mockPlugin);
     model.initializeIndex();
 
+    const latenciesMs = [];
     let p1Hits = 0;
     let p3Hits = 0;
     let reciprocalRankSum = 0;
@@ -143,7 +144,9 @@ async function runBenchmark() {
     console.log("├───────────────────────────────────┼──────────────────────┼─────────────┼───────────┤");
 
     for (const tc of testCases) {
+        const t0 = performance.now();
         const results = model.findBestIcons(tc.filename, { topK: 5 });
+        latenciesMs.push(performance.now() - t0);
         const predictedIds = results.map(r => r.iconId);
         const top1 = predictedIds[0] || 'none';
         const isP1 = tc.expectedIcons.includes(top1);
@@ -174,6 +177,18 @@ async function runBenchmark() {
 
     console.log("└───────────────────────────────────┴──────────────────────┴─────────────┴───────────┘");
 
+    const sortedLat = latenciesMs.slice().sort((a, b) => a - b);
+    const p50 = sortedLat[Math.floor(sortedLat.length * 0.5)] || 0;
+    const p95 = sortedLat[Math.min(sortedLat.length - 1, Math.ceil(sortedLat.length * 0.95) - 1)] || 0;
+    const maxLat = sortedLat[sortedLat.length - 1] || 0;
+
+    // Estimate 47 concept vectors at 1024 dims across quantization modes
+    const numConcepts = 47;
+    const dims = 1024;
+    const f32Bytes = numConcepts * dims * 4;
+    const i8Bytes = numConcepts * (dims + 8);
+    const bitBytes = numConcepts * ((dims + 7) >>> 3);
+
     const total = testCases.length;
     const precision1 = ((p1Hits / total) * 100).toFixed(1);
     const precision3 = ((p3Hits / total) * 100).toFixed(1);
@@ -186,13 +201,20 @@ async function runBenchmark() {
     console.log(` • Precision @ 1 (Top-1 Hit)  : ${precision1}% (${p1Hits}/${total})`);
     console.log(` • Precision @ 3 (Top-3 Hit)  : ${precision3}% (${p3Hits}/${total})`);
     console.log(` • Mean Reciprocal Rank (MRR) : ${mrr} / 1.000`);
+    console.log(` • Mode 1 Latency p50 / p95 / max : ${p50.toFixed(3)}ms / ${p95.toFixed(3)}ms / ${maxLat.toFixed(3)}ms (target p95 < 5ms)`);
+    console.log(` • Concept RAM (47 x 1024d)  : Float32 ${(f32Bytes / 1024).toFixed(1)} KB | Int8 ${(i8Bytes / 1024).toFixed(1)} KB | 1-bit ${(bitBytes / 1024).toFixed(1)} KB`);
+    console.log(` • Query LRU Cache Size      : ${model.getCacheStats().size} / 512 entries`);
     console.log("================================================================================\n");
 
+    if (p95 >= 5.0) {
+        console.error(`❌ Benchmark failed: Mode 1 p95 latency (${p95.toFixed(3)}ms) exceeded 5ms target.`);
+        process.exit(1);
+    }
     if (parseFloat(precision3) < 90.0) {
         console.error("❌ Benchmark failed: Precision@3 is below 90% threshold.");
         process.exit(1);
     } else {
-        console.log("🎉 Benchmark passed: Model demonstrates high predictive accuracy across diverse scenarios!");
+        console.log("🎉 Benchmark passed: Model demonstrates high predictive accuracy and <5ms Mode 1 latency!");
     }
 }
 

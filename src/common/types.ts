@@ -164,6 +164,10 @@ export interface ColorfulFoldersSettings {
     embeddingEngine?: 'builtin' | 'custom';
     embeddingCustomModel?: string;
     embeddingCustomEndpoint?: string;
+    embeddingDimensions?: number;
+    embeddingQuantization?: 'float32' | 'int8' | 'bit';
+    embeddingTimeoutMs?: number;
+    embeddingMatryoshkaModels?: string[];
 }
 
 

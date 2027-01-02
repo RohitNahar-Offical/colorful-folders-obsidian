@@ -2,12 +2,49 @@ import { requestUrl, getIconIds } from 'obsidian';
 import { IColorfulFoldersPlugin } from '../common/types';
 import { AUTO_ICON_CATEGORIES } from '../common/constants';
 import { LRUCache } from '../common/LRUCache';
+import {
+    buildVersionedCacheKey,
+    DEFAULT_EMBED_TIMEOUT_MS,
+    DEFAULT_MARGIN_THRESHOLD,
+    DEFAULT_RRF_K,
+    dequantizeVector,
+    EmbeddingModeUsed,
+    EmbeddingProviderMeta,
+    EmbeddingQuantizationMode,
+    EmbeddingTelemetry,
+    estimateVectorMemoryBytes,
+    isMatryoshkaSupported,
+    packBits,
+    PROMPT_TEMPLATE_VERSION,
+    QuantizedVectorRecord,
+    reciprocalRankFusion,
+    safeCosineSimilarity,
+    scoreQuantizedRecord,
+    sliceAndNormalizeMatryoshka,
+    storeQuantizedVector
+} from './embeddingVectorOps';
+
+export type {
+    EmbeddingModeUsed,
+    EmbeddingProviderMeta,
+    EmbeddingQuantizationMode,
+    EmbeddingTelemetry,
+    QuantizedVectorRecord
+};
+export { PROMPT_TEMPLATE_VERSION };
 
 export interface VectorMatchResult {
     iconId: string;
     score: number;
     matchedTag: string;
     confidence: 'high' | 'medium' | 'low';
+}
+
+export interface EnrichedPromptContext {
+    parentFolder?: string;
+    pathHierarchy?: string[];
+    childSamples?: string[];
+    tags?: string[];
 }
 
 interface IconVector {
@@ -214,13 +251,13 @@ export const ICON_SYNONYMS: Record<string, string[]> = {
     'settings': ['config', 'settings', 'configuration', 'setup', 'options', 'preferences', 'system', 'admin', 'properties'],
     'zap': ['speed', 'fast', 'quick', 'energy', 'power', 'lightning', 'electricity', 'charge', 'performance', 'boost', 'turbo', 'instant', 'flash', 'action'],
     'flame': ['hot', 'fire', 'burn', 'streak', 'trending', 'passion', 'popular', 'energy', 'vitality', 'warmth'],
-    'utensils': ['food', 'cooking', 'recipe', 'meal', 'dinner', 'lunch', 'breakfast', 'diet', 'nutrition', 'kitchen', 'restaurant', 'cafe', 'baking', 'culinary', 'dish', 'cook'],
+    'utensils': ['food', 'cooking', 'recipe', 'recipes', 'meal', 'dinner', 'lunch', 'breakfast', 'diet', 'nutrition', 'kitchen', 'restaurant', 'cafe', 'baking', 'culinary', 'dish', 'cook'],
     'coffee': ['coffee', 'tea', 'cafe', 'break', 'morning', 'espresso', 'drink', 'beverage', 'caffeine', 'mug'],
-    'dollar-sign': ['finance', 'money', 'budget', 'expense', 'income', 'salary', 'payment', 'billing', 'invoice', 'currency', 'cash', 'crypto', 'investment', 'stocks', 'trading', 'banking', 'revenue', 'tax', 'profit', 'cost'],
+    'dollar-sign': ['finance', 'money', 'budget', 'rent', 'expense', 'income', 'salary', 'payment', 'billing', 'invoice', 'currency', 'cash', 'crypto', 'investment', 'stocks', 'trading', 'banking', 'revenue', 'tax', 'profit', 'cost'],
     'banknote': ['money', 'cash', 'finance', 'payment', 'salary', 'currency', 'funds', 'wealth'],
     'wallet': ['money', 'crypto', 'wallet', 'finances', 'payment', 'savings', 'budget', 'assets'],
     'credit-card': ['payment', 'billing', 'checkout', 'card', 'subscription', 'transaction', 'visa', 'mastercard', 'purchase'],
-    'receipt': ['receipt', 'invoice', 'bill', 'expense', 'proof', 'transaction', 'statement', 'accounting'],
+    'receipt': ['receipt', 'invoice', 'bill', 'expense', 'proof', 'transaction', 'statement', 'accounting', 'tax', 'taxes'],
     'heart-pulse': ['health', 'fitness', 'workout', 'exercise', 'gym', 'medical', 'cardio', 'doctor', 'hospital', 'medicine', 'wellness', 'body', 'training', 'pulse', 'vital', 'heart', 'healthcare'],
     'activity': ['activity', 'fitness', 'workout', 'analytics', 'performance', 'metrics', 'stats', 'pulse', 'monitoring'],
     'stethoscope': ['medical', 'doctor', 'clinic', 'health', 'hospital', 'medicine', 'checkup', 'physician'],
@@ -240,7 +277,7 @@ export const ICON_SYNONYMS: Record<string, string[]> = {
     'compass': ['travel', 'trip', 'journey', 'navigation', 'direction', 'vacation', 'destination', 'location', 'tour', 'explore', 'adventure', 'route', 'philosophy', 'guidance', 'vision'],
     'map-pin': ['location', 'place', 'address', 'destination', 'spot', 'venue', 'coordinates', 'pin', 'geo', 'travel'],
     'plane': ['flight', 'travel', 'trip', 'vacation', 'airport', 'holiday', 'voyage', 'flying', 'tourism', 'itinerary', 'paris', 'flight-ticket'],
-    'calendar': ['schedule', 'meeting', 'events', 'appointment', 'timeline', 'agenda', 'deadline', 'reminder', 'time', 'date', 'planning', 'daily', 'weekly', 'monthly'],
+    'calendar': ['schedule', 'meeting', 'standup', 'events', 'appointment', 'timeline', 'agenda', 'deadline', 'reminder', 'time', 'date', 'planning', 'daily', 'weekly', 'monthly'],
     'clock': ['time', 'timer', 'history', 'deadline', 'schedule', 'clock', 'duration', 'stopwatch', 'hours', 'minutes', 'tracking'],
     'check-square': ['tasks', 'todo', 'checklist', 'goals', 'milestone', 'action-items', 'progress', 'tracker', 'objectives', 'done', 'completed'],
     'target': ['goals', 'milestone', 'target', 'objective', 'aim', 'focus', 'accuracy', 'strategy', 'kpi', 'okr'],
@@ -258,7 +295,7 @@ export const ICON_SYNONYMS: Record<string, string[]> = {
     'sparkles': ['magic', 'ai', 'generative', 'special', 'clean', 'awesome', 'shine', 'glow', 'wonder', 'glamour', 'new', 'meditation', 'zen', 'mindfulness', 'spark', 'sparks', 'ideaverse', 'callout', 'callouts'],
     'file-text': ['notes', 'documentation', 'article', 'docs', 'readme', 'changelog', 'paper', 'summary', 'report', 'draft', 'memo', 'manuscript', 'content'],
     'pen-tool': ['writing', 'author', 'authoring', 'blog', 'draft', 'story', 'novel', 'literature', 'pen', 'vector', 'compose', 'essay'],
-    'scale': ['legal', 'law', 'contract', 'agreement', 'terms', 'policy', 'compliance', 'court', 'justice', 'rules', 'regulations', 'lawyer', 'attorney', 'nda'],
+    'scale': ['legal', 'law', 'contract', 'contracts', 'agreement', 'agreements', 'terms', 'policy', 'compliance', 'court', 'justice', 'rules', 'regulations', 'lawyer', 'attorney', 'nda'],
     'gavel': ['court', 'judge', 'legal', 'law', 'verdict', 'ruling', 'auction', 'bidding'],
     'microscope': ['science', 'research', 'lab', 'biology', 'chemistry', 'physics', 'experiment', 'scientific', 'analysis', 'hypothesis', 'investigation'],
     'flask-conical': ['chemistry', 'experiment', 'formula', 'lab', 'science', 'potion', 'reaction', 'test'],
@@ -266,7 +303,7 @@ export const ICON_SYNONYMS: Record<string, string[]> = {
     'tree-pine': ['nature', 'forest', 'trees', 'woods', 'environment', 'camping', 'outdoor', 'park'],
     'sun': ['weather', 'summer', 'day', 'light', 'morning', 'bright', 'sunny', 'energy', 'solar', 'warm'],
     'moon': ['night', 'dark', 'evening', 'sleep', 'dream', 'lunar', 'nocturnal', 'astronomy'],
-    'gamepad-2': ['gaming', 'games', 'game', 'rpg', 'playstation', 'xbox', 'nintendo', 'steam', 'quest', 'arcade', 'achievement', 'esports', 'videogames'],
+    'gamepad-2': ['gaming', 'games', 'game', 'chess', 'rpg', 'playstation', 'xbox', 'nintendo', 'steam', 'quest', 'arcade', 'achievement', 'esports', 'videogames'],
     'sword': ['combat', 'rpg', 'war', 'attack', 'weapon', 'fight', 'strategy', 'defense', 'adventure'],
     'trophy': ['reward', 'winner', 'achievement', 'championship', 'contest', 'award', 'victory', 'gold', 'medal', 'rank'],
     'users': ['people', 'team', 'family', 'friends', 'contacts', 'community', 'clients', 'members', 'profile', 'colleagues', 'staff', 'group', 'audience', 'workshop', 'workshops', 'conference', 'conferences'],
@@ -293,7 +330,62 @@ interface PostingItem {
     weight: number;
 }
 
-const HIGH_PRIORITY_CATEGORIES = AUTO_ICON_CATEGORIES.filter(cat => (cat.priority || 0) >= 110);
+const HIGH_PRIORITY_CATEGORIES = AUTO_ICON_CATEGORIES
+    .filter(cat => (cat.priority || 0) >= 110)
+    .map(cat => {
+        const raw: string[] = [];
+        if (cat.lucide) raw.push(cat.lucide);
+        if (cat.lucides) raw.push(...cat.lucides);
+        return {
+            rex: cat.rex,
+            uniqueIcons: Array.from(new Set(raw))
+        };
+    })
+    .filter(cat => cat.uniqueIcons.length > 0);
+
+/** Canonical alias tie-breakers for ambiguous vault folder/file names during margin-gated disambiguation. */
+const AMBIGUOUS_ALIAS_TIEBREAKERS: Readonly<Record<string, readonly string[]>> = {
+    archive: ['archive', 'box', 'package'],
+    archives: ['archive', 'box', 'package'],
+    taxes: ['receipt', 'dollar-sign', 'file-text'],
+    tax: ['receipt', 'dollar-sign', 'file-text'],
+    contracts: ['scale', 'gavel', 'file-text'],
+    contract: ['scale', 'gavel', 'file-text'],
+    agreement: ['scale', 'file-text'],
+    agreements: ['scale', 'file-text'],
+    nda: ['scale', 'lock', 'shield-check'],
+    logs: ['file-text', 'clock', 'terminal'],
+    log: ['file-text', 'clock', 'terminal'],
+    notes: ['notebook', 'file-text', 'book-open'],
+    data: ['database', 'server', 'layers'],
+    backup: ['hard-drive', 'cloud', 'archive'],
+    backups: ['hard-drive', 'cloud', 'archive'],
+    finance: ['banknote', 'dollar-sign', 'wallet'],
+    finances: ['banknote', 'dollar-sign', 'wallet'],
+    journal: ['calendar', 'book-open', 'pen-tool'],
+    daily: ['calendar', 'sun', 'clock']
+};
+
+/** Pre-computed flat brand entries to avoid Object.entries() allocation on every lookup. */
+interface BrandEntry {
+    brand: string;
+    primaryIcon: string;
+}
+
+const GENERIC_MODIFIER_WORDS = new Set([
+    'quick', 'fast', 'slow', 'big', 'small', 'new', 'old', 'good', 'bad', 'best',
+    'my', 'our', 'daily', 'weekly', 'monthly', 'annual', 'morning', 'evening', 'night',
+    'temp', 'tmp', 'draft', 'final', 'copy', 'test', 'sample', 'general', 'misc', 'notes', 'note'
+]);
+
+const QUERY_CACHE_TTL_MS = 300000;
+const DENSE_EMBED_BATCH_SIZE = 16;
+
+function nowMs(): number {
+    return typeof performance !== 'undefined' && typeof performance.now === 'function'
+        ? performance.now()
+        : Date.now();
+}
 
 export class EmbeddingModel {
     private plugin: IColorfulFoldersPlugin;
@@ -301,11 +393,14 @@ export class EmbeddingModel {
     private cleanIconIdMap: Map<string, string> = new Map();
     private synonymExactMap: Map<string, string> = new Map();
     private vectorNorms: Map<string, number> = new Map();
+    private tokenIdf: Map<string, number> = new Map();
     private isInitialized = false;
     private queryCache: LRUCache<string, { result: VectorMatchResult[]; timestamp: number }> = new LRUCache(MAX_CACHE_SIZE);
     private cacheHitCount = 0;
     private cacheMissCount = 0;
-    private conceptDenseVectors: Map<string, Float32Array> = new Map();
+    private conceptDenseVectors: Map<string, QuantizedVectorRecord> = new Map();
+    private activeCacheNamespace = '';
+    private lastTelemetry: EmbeddingTelemetry | null = null;
     private invertedIndex: Map<string, PostingItem[]> = new Map();
 
     private static readonly DENSE_CONCEPTS: Record<string, { prompt: string; icons: string[] }> = {
@@ -385,6 +480,9 @@ export class EmbeddingModel {
         markdown: ['simple-icons-markdown', 'file-text', 'pen-tool']
     };
 
+    private static readonly BRAND_ENTRIES: readonly BrandEntry[] = Object.entries(EmbeddingModel.BRAND_DICTIONARY)
+        .map(([brand, candidates]) => ({ brand, primaryIcon: candidates[0] }));
+
     private static readonly STOP_WORDS = new Set([
         'a', 'about', 'above', 'after', 'again', 'against', 'all', 'am', 'an', 'and', 'any', 'are', "aren't", 'as', 'at',
         'be', 'because', 'been', 'before', 'being', 'below', 'between', 'both', 'but', 'by', 'can', 'could', 'did', 'do',
@@ -403,6 +501,71 @@ export class EmbeddingModel {
         this.plugin = plugin;
     }
 
+    public getProviderMeta(): EmbeddingProviderMeta {
+        const settings = this.plugin?.settings;
+        const isCustom = settings?.embeddingEngine === 'custom';
+        const model = isCustom ? (settings?.embeddingCustomModel || 'bge-m3').trim() : 'builtin-idf-v2';
+        const endpoint = isCustom ? (settings?.embeddingCustomEndpoint || 'http://localhost:11434').trim().replace(/\/+$/, '') : 'local';
+        const rawDims = settings?.embeddingDimensions;
+        const dimensions = typeof rawDims === 'number' && Number.isInteger(rawDims) && rawDims > 0 ? rawDims : 0;
+        const rawQuant = settings?.embeddingQuantization;
+        const quantization: EmbeddingQuantizationMode = rawQuant === 'int8' || rawQuant === 'bit' ? rawQuant : 'float32';
+        return {
+            provider: isCustom ? 'custom' : 'builtin',
+            model,
+            endpoint,
+            dimensions,
+            quantization,
+            templateVersion: PROMPT_TEMPLATE_VERSION,
+            matryoshkaEnabled: isCustom && isMatryoshkaSupported(model, settings?.embeddingMatryoshkaModels)
+        };
+    }
+
+    public getLastTelemetry(): EmbeddingTelemetry | null {
+        return this.lastTelemetry;
+    }
+
+    public getStoredConceptMemoryBytes(): number {
+        return estimateVectorMemoryBytes(this.conceptDenseVectors.values());
+    }
+
+    public invalidateDenseCache(): void {
+        this.conceptDenseVectors.clear();
+    }
+
+    private syncCacheNamespace(): EmbeddingProviderMeta {
+        const meta = this.getProviderMeta();
+        const ns = buildVersionedCacheKey(meta, '');
+        if (this.activeCacheNamespace !== ns) {
+            this.queryCache.clear();
+            this.conceptDenseVectors.clear();
+            this.activeCacheNamespace = ns;
+        }
+        return meta;
+    }
+
+    private recordTelemetry(
+        meta: EmbeddingProviderMeta,
+        modeUsed: EmbeddingModeUsed,
+        startMs: number,
+        results: readonly VectorMatchResult[],
+        opts: { cacheHit: boolean; disambiguated: boolean; fallbackReason?: string; dimensions?: number }
+    ): void {
+        const margin = results.length >= 2
+            ? Math.max(0, results[0].score - results[1].score)
+            : (results[0]?.score ?? 0);
+        this.lastTelemetry = {
+            modeUsed,
+            latencyMs: Math.max(0, nowMs() - startMs),
+            margin,
+            cacheHit: opts.cacheHit,
+            disambiguated: opts.disambiguated,
+            fallbackReason: opts.fallbackReason,
+            dimensions: opts.dimensions,
+            providerMeta: meta
+        };
+    }
+
     public getCacheStats(): { hits: number; misses: number; size: number } {
         return {
             hits: this.cacheHitCount,
@@ -413,6 +576,7 @@ export class EmbeddingModel {
 
     public clearCache(): void {
         this.queryCache.clear();
+        this.conceptDenseVectors.clear();
         this.cacheHitCount = 0;
         this.cacheMissCount = 0;
     }
@@ -564,24 +728,40 @@ export class EmbeddingModel {
             // Ignore if getIconIds is unavailable in current runtime
         }
 
-        // Finalize vector normalization, populate cleanIconIdMap, vectorNorms & build inverted posting lists
+        // Finalize vector normalization, compute smoothed IDF weights, populate cleanIconIdMap & inverted posting lists
         this.invertedIndex.clear();
         this.vectorNorms.clear();
+        this.tokenIdf.clear();
+
+        const totalDocs = Math.max(1, this.iconVectors.size);
+        const docFreq = new Map<string, number>();
+        this.iconVectors.forEach(vec => {
+            vec.tokenWeights.forEach((_weight, token) => {
+                docFreq.set(token, (docFreq.get(token) || 0) + 1);
+            });
+        });
+
+        docFreq.forEach((df, token) => {
+            // Smoothed BM25-style IDF so rare semantic terms outweigh generic tokens
+            const idf = Math.log(1 + (totalDocs - df + 0.5) / (df + 0.5));
+            this.tokenIdf.set(token, idf);
+        });
 
         this.iconVectors.forEach((vec, iconId) => {
             let normSq = 0;
-            vec.tokenWeights.forEach(w => { normSq += w * w; });
-            const norm = Math.sqrt(normSq) || 1.0;
-            this.vectorNorms.set(iconId, norm);
-
             vec.tokenWeights.forEach((weight, token) => {
+                const idf = this.tokenIdf.get(token) || 1.0;
+                const tfidf = weight * idf;
+                normSq += tfidf * tfidf;
                 let list = this.invertedIndex.get(token);
                 if (!list) {
                     list = [];
                     this.invertedIndex.set(token, list);
                 }
-                list.push({ iconId, weight });
+                list.push({ iconId, weight: tfidf });
             });
+            const norm = Math.sqrt(normSq) || 1.0;
+            this.vectorNorms.set(iconId, norm);
 
             const lower = iconId.toLowerCase();
             const clean = this.extractCleanIconId(iconId);
@@ -792,20 +972,82 @@ export class EmbeddingModel {
         return baseScore * boost;
     }
 
-    public findBestIcons(titleOrPath: string, options?: { topK?: number; minScore?: number; isFolder?: boolean; queryContext?: QueryContext }): VectorMatchResult[] {
-        this.initializeIndex();
-
-        const cacheKey = `${titleOrPath}:${options?.topK ?? DEFAULT_TOP_K}:${options?.minScore ?? DEFAULT_MIN_SCORE}:${options?.isFolder ?? false}`;
-        const cached = this.queryCache.get(cacheKey);
-        if (cached && Date.now() - cached.timestamp < 300000) {
-            this.cacheHitCount++;
-            return cached.result;
+    /**
+     * Margin-gated tie-breaker: only triggers when top1Score - top2Score < marginThreshold.
+     * Breaks near-ties on ambiguous names (e.g., Archive/, Taxes/, Contracts/) using
+     * canonical aliases, folder/extension domain hints, and exact clean ID matches.
+     */
+    private disambiguateIfAmbiguous(
+        results: VectorMatchResult[],
+        context: QueryContext,
+        relevantTokens: string[],
+        marginThreshold = DEFAULT_MARGIN_THRESHOLD
+    ): { results: VectorMatchResult[]; disambiguated: boolean } {
+        if (results.length < 2) {
+            return { results, disambiguated: false };
         }
-        this.cacheMissCount++;
+        const margin = results[0].score - results[1].score;
+        if (margin >= marginThreshold) {
+            return { results, disambiguated: false };
+        }
+
+        const keyTokens = context.lowerName.split(/[\s._-]+/).filter(t => t.length >= 2);
+        const aliasPreferred = new Set<string>();
+        const fullKey = context.lowerName.replace(/[\s._-]+/g, '');
+        const directAliases = AMBIGUOUS_ALIAS_TIEBREAKERS[fullKey] || AMBIGUOUS_ALIAS_TIEBREAKERS[context.lowerName];
+        if (directAliases) {
+            for (const a of directAliases) aliasPreferred.add(a);
+        }
+        for (const tok of keyTokens) {
+            const list = AMBIGUOUS_ALIAS_TIEBREAKERS[tok];
+            if (list) {
+                for (const a of list) aliasPreferred.add(a);
+            }
+        }
+        const relevantSet = new Set(relevantTokens.map(t => t.toLowerCase()));
+
+        const scored = results.map((item, idx) => {
+            const clean = this.extractCleanIconId(item.iconId);
+            let bonus = 0;
+            if (aliasPreferred.has(clean) || aliasPreferred.has(item.iconId.toLowerCase())) {
+                bonus += 0.08;
+            }
+            if (relevantSet.has(clean) || relevantSet.has(item.iconId.toLowerCase())) {
+                bonus += 0.05;
+            }
+            if (clean === fullKey || clean === context.lowerName) {
+                bonus += 0.04;
+            }
+            return { item: { ...item, score: item.score + bonus }, idx };
+        });
+
+        const changed = scored.some(s => s.item.score !== results[s.idx].score);
+        if (!changed) {
+            return { results, disambiguated: false };
+        }
+        scored.sort((a, b) => (b.item.score - a.item.score) || (a.idx - b.idx));
+        return { results: scored.map(s => s.item), disambiguated: true };
+    }
+
+    public findBestIcons(titleOrPath: string, options?: { topK?: number; minScore?: number; isFolder?: boolean; queryContext?: QueryContext }): VectorMatchResult[] {
+        const startMs = nowMs();
+        this.initializeIndex();
+        const meta = this.syncCacheNamespace();
 
         const topK = options?.topK ?? DEFAULT_TOP_K;
         const minScore = options?.minScore ?? DEFAULT_MIN_SCORE;
-        const context = options?.queryContext ?? this.buildQueryContext(titleOrPath, options?.isFolder ?? false);
+        const isFolder = options?.isFolder ?? false;
+        const context = options?.queryContext ?? this.buildQueryContext(titleOrPath, isFolder);
+
+        const normQuery = `${titleOrPath.trim().toLowerCase()}|p:${context.parentFolder.toLowerCase()}|k:${topK}|m:${minScore}|f:${isFolder ? 1 : 0}`;
+        const cacheKey = buildVersionedCacheKey(meta, normQuery);
+        const cached = this.queryCache.get(cacheKey);
+        if (cached && Date.now() - cached.timestamp < QUERY_CACHE_TTL_MS) {
+            this.cacheHitCount++;
+            this.recordTelemetry(meta, 'builtin', startMs, cached.result, { cacheHit: true, disambiguated: false });
+            return cached.result;
+        }
+        this.cacheMissCount++;
 
         const relevantTokens = [
             ...this.getExtensionBoosts(context.extension),
@@ -814,13 +1056,16 @@ export class EmbeddingModel {
 
         const directMatch = this.tryDirectDictionaryMatch(context.lowerName, topK, context);
         if (directMatch.length > 0) {
-            const enriched: VectorMatchResult[] = directMatch.map((r): VectorMatchResult => ({
+            const boostedDirect: VectorMatchResult[] = directMatch.map((r): VectorMatchResult => ({
                 ...r,
                 confidence: 'high',
                 score: this.applyContextBoost(r.score, r.iconId, context, relevantTokens)
-            })).sort((a, b) => b.score - a.score).slice(0, topK);
-            
+            })).sort((a, b) => b.score - a.score);
+            const disamb = this.disambiguateIfAmbiguous(boostedDirect, context, relevantTokens);
+            const enriched = disamb.results.slice(0, topK);
+
             this.queryCache.set(cacheKey, { result: enriched, timestamp: Date.now() });
+            this.recordTelemetry(meta, 'builtin', startMs, enriched, { cacheHit: false, disambiguated: disamb.disambiguated });
             return enriched;
         }
 
@@ -828,20 +1073,23 @@ export class EmbeddingModel {
         if (queryTokenWeights.size === 0) {
             const fallback = this.getFallbackIcons(context, topK);
             this.queryCache.set(cacheKey, { result: fallback, timestamp: Date.now() });
+            this.recordTelemetry(meta, 'builtin', startMs, fallback, { cacheHit: false, disambiguated: false });
             return fallback;
         }
 
-        // Fast Inverted Posting Accumulator (Only visits intersection tokens O(|Q ∩ D|))
+        // Fast IDF-Weighted Inverted Posting Accumulator (O(|Q ∩ D|))
         const accumulators = new Map<string, number>();
         let queryNormSq = 0;
 
         queryTokenWeights.forEach((qWeight, token) => {
-            queryNormSq += qWeight * qWeight;
+            const idf = this.tokenIdf.get(token) || 1.0;
+            const weightedQ = qWeight * idf;
+            queryNormSq += weightedQ * weightedQ;
             const postings = this.invertedIndex.get(token);
             if (!postings) return;
             for (let i = 0; i < postings.length; i++) {
                 const p = postings[i];
-                accumulators.set(p.iconId, (accumulators.get(p.iconId) || 0) + qWeight * p.weight);
+                accumulators.set(p.iconId, (accumulators.get(p.iconId) || 0) + weightedQ * p.weight);
             }
         });
 
@@ -861,22 +1109,26 @@ export class EmbeddingModel {
                 iconId: s.iconId,
                 score: this.applyContextBoost(s.rawScore, s.iconId, context, relevantTokens)
             }))
-            .sort((a, b) => b.score - a.score)
-            .slice(0, topK);
+            .sort((a, b) => b.score - a.score);
 
-        const result: VectorMatchResult[] = boosted.map((r): VectorMatchResult => ({
+        const rawResults: VectorMatchResult[] = boosted.slice(0, Math.max(topK + 2, 5)).map((r): VectorMatchResult => ({
             ...r,
             matchedTag: context.filename,
             confidence: r.score >= 0.7 ? 'high' : r.score >= 0.45 ? 'medium' : 'low'
         }));
 
-        if (result.length === 0) {
+        if (rawResults.length === 0) {
             const fallback = this.getFallbackIcons(context, topK);
             this.queryCache.set(cacheKey, { result: fallback, timestamp: Date.now() });
+            this.recordTelemetry(meta, 'builtin', startMs, fallback, { cacheHit: false, disambiguated: false });
             return fallback;
         }
 
+        const disamb = this.disambiguateIfAmbiguous(rawResults, context, relevantTokens);
+        const result = disamb.results.slice(0, topK);
+
         this.queryCache.set(cacheKey, { result, timestamp: Date.now() });
+        this.recordTelemetry(meta, 'builtin', startMs, result, { cacheHit: false, disambiguated: disamb.disambiguated });
         return result;
     }
 
@@ -933,15 +1185,18 @@ export class EmbeddingModel {
             }];
         }
 
-        // 1. Check Brand Dictionary on individual tokens & pairs (e.g. "docker", "type" + "script" -> "typescript", "aws", "spotify")
+        // Compute raw & bigram candidate tokens ONCE for both Brand and Synonym tiers
+        let rawTokens: string[] = [];
+        let candidateTokens: string[] = [];
         if (context) {
-            const rawTokens = context.lowerName.split(/[\s._-]+/).filter(t => t.length >= 2 && !EmbeddingModel.STOP_WORDS.has(t));
-            const candidateTokens = [...rawTokens];
+            rawTokens = context.lowerName.split(/[\s._-]+/).filter(t => t.length >= 2 && !EmbeddingModel.STOP_WORDS.has(t));
+            candidateTokens = [...rawTokens];
             for (let i = 0; i < rawTokens.length - 1; i++) {
                 candidateTokens.push(`${rawTokens[i]}${rawTokens[i + 1]}`);
                 candidateTokens.push(`${rawTokens[i]}-${rawTokens[i + 1]}`);
             }
 
+            // 1. Check Brand Dictionary on individual tokens & pairs (e.g. "docker", "type"+"script" -> "typescript")
             for (const tok of candidateTokens) {
                 if (Object.prototype.hasOwnProperty.call(EmbeddingModel.BRAND_DICTIONARY, tok)) {
                     const brandIcons = EmbeddingModel.BRAND_DICTIONARY[tok];
@@ -970,60 +1225,52 @@ export class EmbeddingModel {
             }
         }
 
-        // 3. Check pre-filtered high-priority whole-phrase conceptual categories
+        // 3. Check pre-filtered & pre-deduplicated high-priority whole-phrase conceptual categories
         if (context) {
             for (let i = 0; i < HIGH_PRIORITY_CATEGORIES.length; i++) {
                 const cat = HIGH_PRIORITY_CATEGORIES[i];
                 if (cat.rex.test(context.filename) || cat.rex.test(context.lowerName)) {
-                    const targets: string[] = [];
-                    if (cat.lucide) targets.push(cat.lucide);
-                    if (cat.lucides) targets.push(...cat.lucides);
-                    if (targets.length > 0) {
-                        const unique = Array.from(new Set(targets));
-                        return unique.slice(0, topK).map((id, idx) => ({
-                            iconId: id,
-                            score: 0.98 - (idx * 0.02),
-                            matchedTag: 'concept-match',
-                            confidence: 'high'
-                        }));
-                    }
+                    return cat.uniqueIcons.slice(0, topK).map((id, idx) => ({
+                        iconId: id,
+                        score: 0.98 - (idx * 0.02),
+                        matchedTag: 'concept-match',
+                        confidence: 'high'
+                    }));
                 }
             }
         }
 
-        // 4. Fast O(1) constituent keyword match against synonym exact map
-        if (context) {
-            const rawTokens = context.lowerName.split(/[\s._-]+/).filter(t => t.length >= 2 && !EmbeddingModel.STOP_WORDS.has(t));
-            const candidateTokens = [...rawTokens];
-            for (let i = 0; i < rawTokens.length - 1; i++) {
-                candidateTokens.push(`${rawTokens[i]}${rawTokens[i + 1]}`);
-                candidateTokens.push(`${rawTokens[i]}-${rawTokens[i + 1]}`);
-            }
-
-            const matchedFromTokens: { iconId: string; score: number; token: string }[] = [];
-            for (const tok of candidateTokens) {
+        // 4. Specificity-weighted O(1) constituent keyword match against synonym exact map
+        if (context && candidateTokens.length > 0) {
+            const uniqueMap = new Map<string, { iconId: string; score: number; token: string }>();
+            const headLen = Math.max(1, rawTokens.length);
+            for (let i = 0; i < candidateTokens.length; i++) {
+                const tok = candidateTokens[i];
                 const synIcon = this.synonymExactMap.get(tok);
-                if (synIcon) {
-                    matchedFromTokens.push({
-                        iconId: synIcon,
-                        score: 0.95,
-                        token: tok
-                    });
+                if (!synIcon) continue;
+
+                const isBigram = i >= rawTokens.length;
+                const isModifier = !isBigram && GENERIC_MODIFIER_WORDS.has(tok);
+                // Favor compound bigrams, specific/longer nouns, and right-hand head nouns over generic modifiers
+                const lengthBonus = Math.min(0.05, Math.max(0, tok.length - 4) * 0.008);
+                const positionBonus = isBigram ? 0.04 : ((i / headLen) * 0.025);
+                const score = (isModifier ? 0.86 : 0.92) + lengthBonus + positionBonus;
+
+                const prev = uniqueMap.get(synIcon);
+                if (!prev || score > prev.score) {
+                    uniqueMap.set(synIcon, { iconId: synIcon, score, token: tok });
                 }
             }
-            if (matchedFromTokens.length > 0) {
-                const uniqueMap = new Map<string, { iconId: string; score: number; token: string }>();
-                for (const m of matchedFromTokens) {
-                    if (!uniqueMap.has(m.iconId)) {
-                        uniqueMap.set(m.iconId, m);
-                    }
-                }
-                return Array.from(uniqueMap.values()).slice(0, topK).map(m => ({
-                    iconId: m.iconId,
-                    score: m.score,
-                    matchedTag: m.token,
-                    confidence: 'high'
-                }));
+            if (uniqueMap.size > 0) {
+                return Array.from(uniqueMap.values())
+                    .sort((a, b) => b.score - a.score)
+                    .slice(0, topK)
+                    .map(m => ({
+                        iconId: m.iconId,
+                        score: m.score,
+                        matchedTag: m.token,
+                        confidence: 'high'
+                    }));
             }
         }
 
@@ -1039,37 +1286,29 @@ export class EmbeddingModel {
             }));
         }
 
-        if (Object.prototype.hasOwnProperty.call(EmbeddingModel.BRAND_DICTIONARY, lowerName)) {
-            const direct = EmbeddingModel.BRAND_DICTIONARY[lowerName];
-            if (Array.isArray(direct)) {
-                return direct.slice(0, topK).map(iconId => ({
-                    iconId,
-                    score: 1.0,
-                    matchedTag: lowerName,
+        // Guard prefix scan to length >= 3 so tiny names like "go"/"ai" never spuriously prefix-match unrelated brands
+        if (lowerName.length >= 3) {
+            const prefixMatches: { iconId: string; brand: string }[] = [];
+            for (let i = 0; i < EmbeddingModel.BRAND_ENTRIES.length; i++) {
+                const entry = EmbeddingModel.BRAND_ENTRIES[i];
+                if (lowerName.startsWith(entry.brand) || entry.brand.startsWith(lowerName)) {
+                    prefixMatches.push({ iconId: entry.primaryIcon, brand: entry.brand });
+                }
+            }
+
+            if (prefixMatches.length > 0) {
+                prefixMatches.sort((a, b) => {
+                    const aStarts = a.brand.startsWith(lowerName) ? 1 : 0;
+                    const bStarts = b.brand.startsWith(lowerName) ? 1 : 0;
+                    return bStarts - aStarts;
+                });
+                return prefixMatches.slice(0, topK).map(m => ({
+                    iconId: m.iconId,
+                    score: 0.9,
+                    matchedTag: m.brand,
                     confidence: 'high'
                 }));
             }
-        }
-
-        const prefixMatches: { iconId: string; brand: string }[] = [];
-        for (const [brand, candidates] of Object.entries(EmbeddingModel.BRAND_DICTIONARY)) {
-            if (lowerName.startsWith(brand) || brand.startsWith(lowerName)) {
-                prefixMatches.push({ iconId: candidates[0], brand });
-            }
-        }
-
-        if (prefixMatches.length > 0) {
-            prefixMatches.sort((a, b) => {
-                const aStarts = a.brand.startsWith(lowerName) ? 1 : 0;
-                const bStarts = b.brand.startsWith(lowerName) ? 1 : 0;
-                return bStarts - aStarts;
-            });
-            return prefixMatches.slice(0, topK).map(m => ({
-                iconId: m.iconId,
-                score: 0.9,
-                matchedTag: m.brand,
-                confidence: 'high'
-            }));
         }
 
         return [];
@@ -1157,89 +1396,209 @@ export class EmbeddingModel {
         return results;
     }
 
-    private normalizeFloat32Array(vec: Float32Array): Float32Array {
-        let normSq = 0;
-        for (let i = 0; i < vec.length; i++) {
-            const val = vec[i];
-            normSq += val * val;
+    private postProcessEmbedding(raw: number[], meta: EmbeddingProviderMeta): Float32Array | null {
+        const vec = new Float32Array(raw);
+        const allowList = this.plugin?.settings?.embeddingMatryoshkaModels;
+        const processed = sliceAndNormalizeMatryoshka(
+            vec,
+            meta.dimensions > 0 ? meta.dimensions : undefined,
+            meta.model,
+            allowList
+        );
+        if (processed.ok === false) {
+            if (this.plugin?.settings?.iconDebugMode) {
+                console.warn(`Colorful Folders Embeddings: Rejected vector (${processed.reason}). Falling back to Mode 1.`);
+            }
+            return null;
         }
-        const norm = Math.sqrt(normSq) || 1.0;
-        for (let i = 0; i < vec.length; i++) {
-            vec[i] /= norm;
-        }
-        return vec;
+        return processed.vector;
     }
 
-    public async fetchNeuralEmbedding(text: string): Promise<Float32Array | null> {
-        const settings = this.plugin?.settings;
-        if (settings?.embeddingEngine === 'builtin') return null;
-
-        const modelName = settings?.embeddingCustomModel || 'bge-m3';
-        const endpoint = (settings?.embeddingCustomEndpoint || 'http://localhost:11434').replace(/\/$/, '');
-
-        const endpointsToTry = [
-            `${endpoint}/api/embeddings`,
-            `${endpoint}/api/embed`,
-            `${endpoint}/v1/embeddings`
-        ];
-
-        for (const url of endpointsToTry) {
-            try {
-                const bodyObj = url.endsWith('/v1/embeddings')
-                    ? { model: modelName, input: text }
-                    : { model: modelName, prompt: text };
-
-                const res = await requestUrl({
-                    url,
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(bodyObj)
-                });
-
-                const data = res.json as Record<string, unknown>;
-                if (Array.isArray(data.embedding)) {
-                    return this.normalizeFloat32Array(new Float32Array(data.embedding as number[]));
-                }
-                if (Array.isArray(data.embeddings) && Array.isArray(data.embeddings[0])) {
-                    return this.normalizeFloat32Array(new Float32Array(data.embeddings[0] as number[]));
-                }
-                if (Array.isArray(data.data) && (data.data[0] as Record<string, unknown>)?.embedding) {
-                    return this.normalizeFloat32Array(new Float32Array((data.data[0] as Record<string, unknown>).embedding as number[]));
-                }
-            } catch {
-                // Try next endpoint
-            }
+    private async requestWithTimeout<T>(fn: () => Promise<T>, timeoutMs: number): Promise<T> {
+        let timer: number | undefined;
+        try {
+            return await Promise.race([
+                fn(),
+                new Promise<never>((_, reject) => {
+                    timer = window.setTimeout(() => reject(new Error(`Embedding request timed out after ${timeoutMs}ms`)), timeoutMs);
+                })
+            ]);
+        } finally {
+            if (timer !== undefined) window.clearTimeout(timer);
         }
-
-        return null;
     }
 
     /**
-     * Builds a structured contextual prompt for custom neural embedding models.
+     * Batched neural embedding fetcher preferring `/api/embed` (supports `input: string[]`),
+     * with strict timeout protection, guarded Matryoshka slicing + L2 renormalization,
+     * consistent dimension validation, and safe fallback to legacy endpoints.
      */
-    public buildEnrichedPrompt(titleOrPath: string, isFolder?: boolean): string {
+    public async fetchNeuralEmbeddingsBatch(texts: string[]): Promise<Array<Float32Array | null>> {
+        if (!texts || texts.length === 0) return [];
+        const settings = this.plugin?.settings;
+        if (settings?.embeddingEngine === 'builtin') {
+            return texts.map((): Float32Array | null => null);
+        }
+
+        const meta = this.syncCacheNamespace();
+        const timeoutMs = typeof settings?.embeddingTimeoutMs === 'number' && settings.embeddingTimeoutMs > 0
+            ? settings.embeddingTimeoutMs
+            : DEFAULT_EMBED_TIMEOUT_MS;
+        const endpoint = meta.endpoint;
+
+        const out: Array<Float32Array | null> = new Array<Float32Array | null>(texts.length).fill(null);
+        let expectedDim = meta.dimensions > 0 ? meta.dimensions : 0;
+
+        // 1. Primary path: batched Ollama `/api/embed`
+        try {
+            const res = await this.requestWithTimeout(
+                () => requestUrl({
+                    url: `${endpoint}/api/embed`,
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ model: meta.model, input: texts })
+                }),
+                timeoutMs
+            );
+            const data = res.json as Record<string, unknown>;
+            if (Array.isArray(data?.embeddings) && data.embeddings.length === texts.length) {
+                for (let i = 0; i < texts.length; i++) {
+                    const embeddings = data.embeddings as unknown[];
+                    const raw: unknown = embeddings[i];
+                    if (!Array.isArray(raw)) continue;
+                    const vec = this.postProcessEmbedding(raw as number[], meta);
+                    if (!vec) continue;
+                    if (expectedDim === 0) expectedDim = vec.length;
+                    if (vec.length !== expectedDim) continue;
+                    out[i] = vec;
+                }
+                return out;
+            }
+        } catch {
+            // Fall through to legacy OpenAI / Ollama single-item endpoints
+        }
+
+        // 2. Fallback path: OpenAI-compatible `/v1/embeddings` (supports batch `input`)
+        try {
+            const res = await this.requestWithTimeout(
+                () => requestUrl({
+                    url: `${endpoint}/v1/embeddings`,
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ model: meta.model, input: texts })
+                }),
+                timeoutMs
+            );
+            const data = res.json as Record<string, unknown>;
+            if (Array.isArray(data?.data)) {
+                for (let i = 0; i < data.data.length && i < texts.length; i++) {
+                    const entry = data.data[i] as Record<string, unknown> | undefined;
+                    if (!Array.isArray(entry?.embedding)) continue;
+                    const vec = this.postProcessEmbedding(entry.embedding as number[], meta);
+                    if (!vec) continue;
+                    if (expectedDim === 0) expectedDim = vec.length;
+                    if (vec.length !== expectedDim) continue;
+                    out[i] = vec;
+                }
+                if (out.some(v => v !== null)) return out;
+            }
+        } catch {
+            // Fall through to legacy single-item `/api/embeddings`
+        }
+
+        // 3. Legacy Ollama `/api/embeddings` per item
+        for (let i = 0; i < texts.length; i++) {
+            try {
+                const res = await this.requestWithTimeout(
+                    () => requestUrl({
+                        url: `${endpoint}/api/embeddings`,
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ model: meta.model, prompt: texts[i] })
+                    }),
+                    timeoutMs
+                );
+                const data = res.json as Record<string, unknown>;
+                if (Array.isArray(data?.embedding)) {
+                    const vec = this.postProcessEmbedding(data.embedding as number[], meta);
+                    if (!vec) continue;
+                    if (expectedDim === 0) expectedDim = vec.length;
+                    if (vec.length !== expectedDim) continue;
+                    out[i] = vec;
+                }
+            } catch {
+                // Keep null -> safe Mode 1 fallback per item
+            }
+        }
+
+        return out;
+    }
+
+    public async fetchNeuralEmbedding(text: string): Promise<Float32Array | null> {
+        const batch = await this.fetchNeuralEmbeddingsBatch([text]);
+        return batch[0] ?? null;
+    }
+
+    /**
+     * Builds a structured, instruction-framed contextual prompt for neural embedding models.
+     */
+    public buildEnrichedPrompt(titleOrPath: string, isFolder?: boolean, extra?: EnrichedPromptContext): string {
         const context = this.buildQueryContext(titleOrPath, isFolder);
+        const rawParts = titleOrPath.split(/[/\\]/).filter(Boolean);
+        const hierarchy = extra?.pathHierarchy && extra.pathHierarchy.length > 0
+            ? extra.pathHierarchy.join(' > ')
+            : rawParts.join(' > ');
+        const parent = extra?.parentFolder || context.parentFolder;
+
         const parts: string[] = [
-            `Full File Name: ${context.filename}`,
-            `Exact Words: ${context.filename.replace(/[\s_-]+/g, ' ')}`
+            `Task: Classify this Obsidian ${context.isFolder ? 'folder' : 'note'} for icon assignment.`,
+            `Name: ${context.filename}`
         ];
+        if (hierarchy && hierarchy !== context.filename) parts.push(`Hierarchy: ${hierarchy}`);
+        if (parent && parent !== 'Root') parts.push(`Parent: ${parent}`);
         if (context.extension) parts.push(`Extension: ${context.extension}`);
-        if (context.parentFolder && context.parentFolder !== 'Root') parts.push(`Folder Path: ${context.parentFolder}`);
-        if (context.isFolder) parts.push('Type: Directory Folder');
+        if (extra?.childSamples && extra.childSamples.length > 0) {
+            parts.push(`Contains: ${extra.childSamples.slice(0, 5).join(', ')}`);
+        }
+        if (extra?.tags && extra.tags.length > 0) {
+            parts.push(`Tags: ${extra.tags.slice(0, 6).join(', ')}`);
+        }
+        parts.push(`Type: ${context.isFolder ? 'Directory Folder' : 'File'}`);
         return parts.join(' | ');
     }
 
     /**
-     * Computes Cosine Similarity between two pre-normalized dense N-dimensional floating point vectors.
+     * Strict dimension-checked cosine similarity between two L2-normalized dense vectors.
+     * Never silently truncates mismatched dimensions (returns 0 on mismatch).
      */
     public computeDenseCosineSimilarity(vecA: Float32Array | number[], vecB: Float32Array | number[]): number {
-        if (!vecA || !vecB || vecA.length === 0 || vecB.length === 0) return 0;
-        const len = Math.min(vecA.length, vecB.length);
-        let dot = 0;
-        for (let i = 0; i < len; i++) {
-            dot += vecA[i] * vecB[i];
+        const res = safeCosineSimilarity(vecA, vecB);
+        if (res.ok === false) {
+            if (res.reason === 'dimension-mismatch' && this.plugin?.settings?.iconDebugMode) {
+                console.warn(`Colorful Folders Embeddings: Dimension mismatch (${res.actual} vs ${res.expected}).`);
+            }
+            return 0;
         }
-        return dot;
+        return res.score;
+    }
+
+    private async ensureConceptVectorsLoaded(meta: EmbeddingProviderMeta): Promise<void> {
+        const missingKeys = Object.keys(EmbeddingModel.DENSE_CONCEPTS).filter(
+            key => !this.conceptDenseVectors.has(key)
+        );
+        if (missingKeys.length === 0) return;
+
+        for (let i = 0; i < missingKeys.length; i += DENSE_EMBED_BATCH_SIZE) {
+            const chunkKeys = missingKeys.slice(i, i + DENSE_EMBED_BATCH_SIZE);
+            const prompts = chunkKeys.map(k => EmbeddingModel.DENSE_CONCEPTS[k].prompt);
+            const vectors = await this.fetchNeuralEmbeddingsBatch(prompts);
+            for (let j = 0; j < chunkKeys.length; j++) {
+                const vec = vectors[j];
+                if (vec) {
+                    this.conceptDenseVectors.set(chunkKeys[j], storeQuantizedVector(vec, meta.quantization));
+                }
+            }
+        }
     }
 
     public async findBestIconsDense(
@@ -1247,83 +1606,151 @@ export class EmbeddingModel {
         denseVector: Float32Array | number[],
         options?: { topK?: number; minScore?: number; isFolder?: boolean }
     ): Promise<VectorMatchResult[]> {
+        const startMs = nowMs();
+        this.initializeIndex();
+        const meta = this.syncCacheNamespace();
         const topK = options?.topK ?? DEFAULT_TOP_K;
         const minScore = options?.minScore ?? 0.15;
         const context = this.buildQueryContext(titleOrPath, options?.isFolder ?? false);
 
-        const missingKeys = Object.keys(EmbeddingModel.DENSE_CONCEPTS).filter(
-            key => !this.conceptDenseVectors.has(key)
-        );
-        if (missingKeys.length > 0) {
-            await Promise.all(
-                missingKeys.map(async (conceptKey) => {
-                    const conceptDef = EmbeddingModel.DENSE_CONCEPTS[conceptKey];
-                    if (conceptDef) {
-                        const vec = await this.fetchNeuralEmbedding(conceptDef.prompt);
-                        if (vec) {
-                            this.conceptDenseVectors.set(conceptKey, vec);
-                        }
-                    }
-                })
-            );
+        // Validate and L2-normalize query vector strictly (never allow unnormalized or mismatched slices)
+        const queryFloat = denseVector instanceof Float32Array ? denseVector : new Float32Array(denseVector);
+        const normQuery = this.postProcessEmbedding(Array.from(queryFloat), meta);
+        if (!normQuery) {
+            const fallback = this.findBestIcons(titleOrPath, { ...options, queryContext: context });
+            this.recordTelemetry(meta, 'builtin-fallback', startMs, fallback, {
+                cacheHit: false,
+                disambiguated: false,
+                fallbackReason: 'invalid-or-unsliceable-query-vector'
+            });
+            return fallback;
         }
 
-        const iconScores = new Map<string, number>();
+        await this.ensureConceptVectorsLoaded(meta);
 
-        this.conceptDenseVectors.forEach((conceptVec, conceptKey) => {
-            const sim = this.computeDenseCosineSimilarity(denseVector, conceptVec);
-            if (sim > minScore) {
-                const conceptDef = EmbeddingModel.DENSE_CONCEPTS[conceptKey];
-                if (conceptDef) {
-                    conceptDef.icons.forEach((iconId, idx) => {
-                        const rankWeight = 1.0 - (idx * 0.1);
-                        const score = sim * rankWeight;
-                        const existing = iconScores.get(iconId) || 0;
-                        iconScores.set(iconId, Math.max(existing, score));
-                    });
-                }
+        // Fast approximate scoring over stored (float32 / int8 / bit) concept vectors
+        const queryBits = meta.quantization === 'bit' ? packBits(normQuery) : undefined;
+        const conceptHits: Array<{ conceptKey: string; approxScore: number; record: QuantizedVectorRecord }> = [];
+        let sawDimensionMismatch = false;
+
+        this.conceptDenseVectors.forEach((record, conceptKey) => {
+            const sim = scoreQuantizedRecord(normQuery, record, queryBits);
+            if (sim.ok === false) {
+                if (sim.reason === 'dimension-mismatch') sawDimensionMismatch = true;
+                return;
+            }
+            if (sim.score > minScore) {
+                conceptHits.push({ conceptKey, approxScore: sim.score, record });
             }
         });
 
-        // Hybrid Scoring: Ingest sparse keyword matches to reinforce dense signals
-        const sparseMatches = this.findBestIcons(titleOrPath, { topK: 10, minScore: 0.1, isFolder: options?.isFolder, queryContext: context });
-        for (const sm of sparseMatches) {
-            const current = iconScores.get(sm.iconId) || 0;
-            // 60% Dense Neural Similarity + 40% Sparse Keyword BM25
-            iconScores.set(sm.iconId, Math.max(current, (current * 0.6) + (sm.score * 0.4)));
+        if (sawDimensionMismatch) {
+            // Hard safety guarantee: invalidate poisoned concept cache & fall back cleanly to Mode 1
+            this.conceptDenseVectors.clear();
+            const fallback = this.findBestIcons(titleOrPath, { ...options, queryContext: context });
+            this.recordTelemetry(meta, 'builtin-fallback', startMs, fallback, {
+                cacheHit: false,
+                disambiguated: false,
+                fallbackReason: 'dimension-mismatch',
+                dimensions: normQuery.length
+            });
+            return fallback;
         }
 
-        if (iconScores.size > 0) {
-            const sorted = Array.from(iconScores.entries())
-                .map(([iconId, score]) => ({
-                    iconId,
-                    score: this.applyContextBoost(score, iconId, context)
-                }))
-                .sort((a, b) => b.score - a.score)
-                .slice(0, topK);
+        // Top-K Float32 reranking over quantized candidates
+        conceptHits.sort((a, b) => b.approxScore - a.approxScore);
+        const rerankPool = conceptHits.slice(0, Math.max(topK * 4, 12));
+        const denseIconScores = new Map<string, number>();
 
-            return sorted.map((r): VectorMatchResult => ({
-                ...r,
-                matchedTag: context.filename,
-                confidence: r.score >= 0.65 ? 'high' : r.score >= 0.35 ? 'medium' : 'low'
-            }));
+        for (const hit of rerankPool) {
+            const rerankVec = dequantizeVector(hit.record);
+            if (!rerankVec) continue;
+            const exactSim = safeCosineSimilarity(normQuery, rerankVec);
+            if (!exactSim.ok || exactSim.score <= minScore) continue;
+            const conceptDef = EmbeddingModel.DENSE_CONCEPTS[hit.conceptKey];
+            if (!conceptDef) continue;
+            conceptDef.icons.forEach((iconId, idx) => {
+                const rankWeight = 1.0 - (idx * 0.1);
+                const score = exactSim.score * rankWeight;
+                const existing = denseIconScores.get(iconId) || 0;
+                if (score > existing) denseIconScores.set(iconId, score);
+            });
         }
 
-        return this.findBestIcons(titleOrPath, { ...options, queryContext: context });
+        const denseRanked = Array.from(denseIconScores.entries())
+            .map(([iconId, score]) => ({ iconId, score }))
+            .sort((a, b) => b.score - a.score);
+
+        // Mode 1 sparse/lexical candidates
+        const sparseRanked = this.findBestIcons(titleOrPath, {
+            topK: Math.max(topK * 3, 10),
+            minScore: 0.1,
+            isFolder: options?.isFolder,
+            queryContext: context
+        });
+
+        if (denseRanked.length === 0) {
+            this.recordTelemetry(meta, 'builtin-fallback', startMs, sparseRanked.slice(0, topK), {
+                cacheHit: false,
+                disambiguated: false,
+                fallbackReason: 'no-dense-concept-match',
+                dimensions: normQuery.length
+            });
+            return sparseRanked.slice(0, topK);
+        }
+
+        // Hybrid Reciprocal Rank Fusion (RRF) combining dense neural + sparse lexical rankings
+        const relevantTokens = [
+            ...this.getExtensionBoosts(context.extension),
+            ...(context.isFolder ? this.getFolderHintBoosts(context.parentFolder) : [])
+        ];
+        const fused = reciprocalRankFusion(
+            [
+                { items: denseRanked, weight: 1.0 },
+                { items: sparseRanked, weight: 0.85 }
+            ],
+            DEFAULT_RRF_K
+        );
+
+        const maxRrf = fused[0]?.score || 1.0;
+        const normalizedResults: VectorMatchResult[] = fused
+            .map((entry): VectorMatchResult => {
+                const normalizedScore = entry.score / maxRrf;
+                const boostedScore = this.applyContextBoost(normalizedScore, entry.iconId, context, relevantTokens);
+                return {
+                    iconId: entry.iconId,
+                    score: boostedScore,
+                    matchedTag: context.filename,
+                    confidence: boostedScore >= 0.7 ? 'high' : boostedScore >= 0.45 ? 'medium' : 'low'
+                };
+            })
+            .sort((a, b) => b.score - a.score);
+
+        const disamb = this.disambiguateIfAmbiguous(normalizedResults, context, relevantTokens);
+        const finalResults = disamb.results.slice(0, topK);
+
+        this.recordTelemetry(meta, 'neural-hybrid', startMs, finalResults, {
+            cacheHit: false,
+            disambiguated: disamb.disambiguated,
+            dimensions: normQuery.length
+        });
+        return finalResults;
     }
 
     /**
-     * Async classification supporting both Built-in Sparse Vector Engine and Custom Neural Model.
+     * Async classification supporting both Built-in Sparse Vector Engine and Custom Neural Model
+     * (using batched `/api/embed` calls when neural mode is enabled).
      */
     public async classifyTargetsAsync(
-        targets: Array<{ path: string; name: string; isFolder?: boolean }>,
-        onProgress?: (completed: number, total: number, percentage: number) => void
+        targets: Array<{ path: string; name: string; isFolder?: boolean; childSamples?: string[]; tags?: string[] }>,
+        onProgress?: (completed: number, total: number, percentage: number) => void,
+        topK = 3
     ): Promise<Record<string, string[]>> {
-        const settings = this.plugin?.settings;
-        const isCustomNeural = settings?.embeddingEngine === 'custom';
+        const meta = this.syncCacheNamespace();
+        const isCustomNeural = meta.provider === 'custom';
 
         const output: Record<string, string[]> = {};
-        const uniqueNames = new Map<string, { path: string; name: string; isFolder?: boolean }>();
+        const uniqueNames = new Map<string, { path: string; name: string; isFolder?: boolean; childSamples?: string[]; tags?: string[] }>();
         for (const item of targets) {
             const key = item.path.toLowerCase();
             if (!uniqueNames.has(key)) {
@@ -1335,26 +1762,47 @@ export class EmbeddingModel {
         const total = items.length;
         let completed = 0;
 
+        if (isCustomNeural) {
+            await this.ensureConceptVectorsLoaded(meta);
+            for (let i = 0; i < items.length; i += DENSE_EMBED_BATCH_SIZE) {
+                const chunk = items.slice(i, i + DENSE_EMBED_BATCH_SIZE);
+                const prompts = chunk.map(item =>
+                    this.buildEnrichedPrompt(item.name || item.path, item.isFolder, {
+                        childSamples: item.childSamples,
+                        tags: item.tags
+                    })
+                );
+                const denseVectors = await this.fetchNeuralEmbeddingsBatch(prompts);
+                for (let j = 0; j < chunk.length; j++) {
+                    const item = chunk[j];
+                    const denseVec = denseVectors[j];
+                    completed++;
+                    if (onProgress && (completed % 5 === 0 || completed === total || total <= 10)) {
+                        onProgress(completed, total, Math.round((completed / Math.max(1, total)) * 100));
+                    }
+                    if (denseVec) {
+                        const matches = await this.findBestIconsDense(item.name || item.path, denseVec, { topK, isFolder: item.isFolder });
+                        if (matches.length > 0) {
+                            output[item.path] = matches.map(m => m.iconId);
+                            continue;
+                        }
+                    }
+                    const fallback = this.findBestIcons(item.name || item.path, { topK, isFolder: item.isFolder });
+                    if (fallback.length > 0) {
+                        output[item.path] = fallback.map(m => m.iconId);
+                    }
+                }
+            }
+            return output;
+        }
+
         for (const item of items) {
             completed++;
             if (onProgress && (completed % 5 === 0 || completed === total || total <= 10)) {
                 const pct = Math.round((completed / Math.max(1, total)) * 100);
                 onProgress(completed, total, pct);
             }
-
-            if (isCustomNeural) {
-                const enrichedPrompt = this.buildEnrichedPrompt(item.name || item.path, item.isFolder);
-                const denseVector = await this.fetchNeuralEmbedding(enrichedPrompt);
-                if (denseVector) {
-                    const matches = await this.findBestIconsDense(item.name || item.path, denseVector, { topK: 3, isFolder: item.isFolder });
-                    if (matches.length > 0) {
-                        output[item.path] = matches.map(m => m.iconId);
-                        continue;
-                    }
-                }
-            }
-
-            const matches = this.findBestIcons(item.name || item.path, { topK: 3, isFolder: item.isFolder });
+            const matches = this.findBestIcons(item.name || item.path, { topK, isFolder: item.isFolder });
             if (matches.length > 0) {
                 output[item.path] = matches.map(m => m.iconId);
             }
@@ -1369,12 +1817,12 @@ export class EmbeddingModel {
      * Pre-calculates candidate icon IDs for a batch of items, supporting both Built-in Local and Custom Neural models.
      */
     public async getBatchVectorCandidatesAsync(
-        items: Array<{ path: string; name: string; isFolder?: boolean }>,
+        items: Array<{ path: string; name: string; isFolder?: boolean; childSamples?: string[]; tags?: string[] }>,
         topK = 5
     ): Promise<Record<string, string[]>> {
         const settings = this.plugin?.settings;
         if (settings?.embeddingEngine === 'custom') {
-            return await this.classifyTargetsAsync(items);
+            return await this.classifyTargetsAsync(items, undefined, topK);
         }
         return this.getBatchVectorCandidates(items, topK);
     }

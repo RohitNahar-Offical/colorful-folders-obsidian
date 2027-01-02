@@ -25,4 +25,19 @@ This file contains diverse test cases spanning varying file extensions, naming c
 | `01_Database_Schema.sql` | `database`, `server`, `code` | Database / Backend | Number prefix + SQL extension |
 | `Yin and Yang.md` | `yin-yang`, `sun-moon`, `circle-dot`, `scale` | Philosophy / Balance | Paired words with stopword "and" |
 | `Train Yourself Into the Habit of Better Thinking.md` | `brain`, `repeat`, `lightbulb`, `sparkles` | Psychology / Mindset | Verb "train" + habit + thinking |
+| `2027-01-02-StandupNotes.md` | `calendar`, `users`, `clock`, `notebook` | Meetings / Agile | Date prefix + PascalCase compound |
+| `v2.4.1_API_RateLimiter_Fix.go` | `server`, `code`, `shield-check`, `wrench` | Backend / Go | Version prefix + Go extension |
+| `How to Stop Overthinking at Night.md` | `brain`, `moon`, `sparkles`, `heart` | Psychology / Sleep | Creative prose question/guide |
+| `Rent_and_Utilities_January.pdf` | `dollar-sign`, `receipt`, `home`, `banknote` | Finance / Housing | Implicit finance (no word "money") |
+| `Morning_Espresso_Brew_Guide.md` | `coffee`, `utensils`, `sun`, `book-open` | Food / Coffee | Specific beverage + guide noun |
+| `Zero_Trust_Firewall_Policy.md` | `shield-check`, `lock`, `scale`, `shield` | Security / Policy | Mixed security + legal terms |
+| `Kubernetes_Cluster_Autoscaling.yaml` | `cloud`, `server`, `terminal`, `box` | DevOps / Cloud | Infra jargon + YAML extension |
+| `Chess_Opening_Strategy_Notes.md` | `sword`, `brain`, `gamepad-2`, `trophy` | Games / Strategy | Homonym "opening" + strategy |
+| `Quantum_Entanglement_Lab_Report.md` | `microscope`, `flask-conical`, `atom`, `sparkles` | Science / Physics | Academic physics + lab report |
+| `Indie_RPG_Quest_Design_Doc.md` | `gamepad-2`, `sword`, `layout`, `pen-tool` | Gaming / Design | Multi-domain gaming + doc |
+| `Tax_Deductions_Receipts_Archive.md` | `receipt`, `dollar-sign`, `archive`, `file-text` | Finance / Archive | Tax + archive tie-breaker |
+| `Strength_Training_Hypertrophy_Log.md` | `dumbbell`, `heart-pulse`, `activity`, `flame` | Fitness / Training | Technical fitness vocabulary |
+| `Podcast_Guest_Interview_Questions.md` | `mic`, `headphones`, `help-circle`, `users` | Media / Podcast | Audio + interview + questions |
+| `Password_Vault_Recovery_Keys.env` | `lock`, `key`, `shield-check`, `shield` | Security / Secrets | Credentials + `.env` extension |
+| `Weekend_Forest_Camping_Checklist.md` | `tree-pine`, `leaf`, `check-square`, `compass` | Outdoor / Tasks | Nature + checklist mix |
 

@@ -101,6 +101,10 @@ Representing the `data.json` structure. Defined in `src/common/types.ts`.
 | `embeddingEngine` | `'builtin' \| 'custom'` | `"builtin"` (zero-dependency local vector model) or `"custom"` (Ollama / local API). |
 | `embeddingCustomModel` | `string` | Model name for the custom embedding engine (e.g. `bge-m3`, `nomic-embed-text`). |
 | `embeddingCustomEndpoint` | `string` | Base URL for the custom local embedding API endpoint. |
+| `embeddingDimensions` | `number` | Optional target dimension for capability-gated Matryoshka prefix slicing + L2 renormalization (`0`/unset = model native). |
+| `embeddingQuantization` | `'float32' \| 'int8' \| 'bit'` | Optional stored concept vector quantization mode (defaults to `'float32'`; `'int8'` ~4x smaller, `'bit'` ~32x smaller with Float32 top-K rerank). |
+| `embeddingTimeoutMs` | `number` | Optional request timeout in milliseconds for neural embedding calls (default `4000`). |
+| `embeddingMatryoshkaModels` | `string[]` | Optional allow-list of additional model names certified for Matryoshka slicing. |
 | **System & Privacy** | | |
 | `presets` | `Record<string, FolderStyle>` | User-saved custom folder styles templates. |
 | `recentlyUsedIcons` | `string[]` | List of recently chosen icon IDs. |
